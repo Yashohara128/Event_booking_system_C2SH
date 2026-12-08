@@ -79,7 +79,7 @@ app.post("/api/tickets/register", async (req, res) => {
   try {
     const { studentName, faculty, studentId, studentMail, phoneNo, personalMail, slipUrl } = req.body;
     if (!studentName || !faculty || !studentId || !studentMail || !phoneNo || !personalMail || !slipUrl) {
-      return res.status(400).json({ error: "සියලුම විස්තර සහ bank slip photo එක අවශ්‍යයි." });
+      return res.status(400).json({ error: "All fields and a bank transfer slip image are required." });
     }
 
     const ticketNumber = `TKT-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
@@ -105,7 +105,7 @@ app.post("/api/tickets/register", async (req, res) => {
     return res.status(201).json({ ticket, qrImage });
   } catch (err) {
     console.error("Register error:", err);
-    return res.status(500).json({ error: "Ticket generate කරද්දී server error එකක් ආවා." });
+    return res.status(500).json({ error: "Failed to generate ticket due to a server error." });
   }
 });
 
@@ -114,20 +114,20 @@ app.post("/api/admin/register", async (req, res) => {
   try {
     const { name, email, password, inviteCode } = req.body;
     if (!name || !email || !password || !inviteCode) {
-      return res.status(400).json({ error: "සියලුම fields පුරවන්න." });
+      return res.status(400).json({ error: "Please fill in all required fields." });
     }
     if (String(inviteCode).trim() !== ADMIN_INVITE_CODE) {
-      return res.status(403).json({ error: "Invalid C²SH Club Invite Code." });
+      return res.status(403).json({ error: "Invalid C²SH Club invite code." });
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
     if (ALLOWED_ADMIN_EMAILS.length > 0 && !ALLOWED_ADMIN_EMAILS.includes(cleanEmail)) {
-      return res.status(403).json({ error: "මේ email එක admin list එකේ authorize වෙලා නෑ." });
+      return res.status(403).json({ error: "This email is not authorized on the admin allowlist." });
     }
 
     const existing = await db.collection("admins").doc(cleanEmail).get();
     if (existing.exists) {
-      return res.status(409).json({ error: "මේ email එකෙන් admin account එකක් දැනටමත් තියෙනවා." });
+      return res.status(409).json({ error: "An admin account with this email already exists." });
     }
 
     const adminDoc = {
@@ -143,7 +143,7 @@ app.post("/api/admin/register", async (req, res) => {
     return res.status(201).json({ admin: safeAdmin, token });
   } catch (err) {
     console.error("Admin register error:", err);
-    return res.status(500).json({ error: "Admin account හදද්දී error එකක් ආවා." });
+    return res.status(500).json({ error: "Failed to create admin account due to a server error." });
   }
 });
 
@@ -152,18 +152,18 @@ app.post("/api/admin/login", async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
-      return res.status(400).json({ error: "Email සහ password ඇතුළත් කරන්න." });
+      return res.status(400).json({ error: "Email and password are required." });
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
     const snap = await db.collection("admins").doc(cleanEmail).get();
     if (!snap.exists) {
-      return res.status(401).json({ error: "Admin account එක හමු නොවුණා." });
+      return res.status(401).json({ error: "Admin account not found." });
     }
 
     const adminData = snap.data();
     if (!verifyPassword(String(password), adminData.passwordHash)) {
-      return res.status(401).json({ error: "Password වැරදියි." });
+      return res.status(401).json({ error: "Invalid password." });
     }
 
     const safeAdmin = { name: adminData.name, email: adminData.email };
@@ -171,7 +171,7 @@ app.post("/api/admin/login", async (req, res) => {
     return res.json({ admin: safeAdmin, token });
   } catch (err) {
     console.error("Admin login error:", err);
-    return res.status(500).json({ error: "Login වෙද්දී server error එකක් ආවා." });
+    return res.status(500).json({ error: "Failed to log in due to a server error." });
   }
 });
 
@@ -180,7 +180,7 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
   try {
     const code = String(req.body?.ticketCode || "").trim();
     if (!code) {
-      return res.status(400).json({ status: "INVALID", message: "Ticket code එකක් අවශ්‍යයි." });
+      return res.status(400).json({ status: "INVALID", message: "Ticket code is required." });
     }
 
     const docRef = db.collection("tickets").doc(code);
@@ -188,7 +188,7 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
     if (!snap.exists) {
       return res.status(404).json({
         status: "NOT_FOUND",
-        message: "මේ QR / Ticket code එක database එකේ නෑ.",
+        message: "Ticket or QR code not found in database.",
       });
     }
 
@@ -196,7 +196,7 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
     if (ticket.used || ticket.status === "USED") {
       return res.status(409).json({
         status: "ALREADY_USED",
-        message: "මේ ticket එක දැනටමත් scan කරලා entry දීලා තියෙනවා.",
+        message: "This ticket has already been scanned and used for entry.",
         ticket,
       });
     }
@@ -212,12 +212,12 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
 
     return res.json({
       status: "VERIFIED",
-      message: "Ticket එක valid—ඇතුළට ගන්න පුළුවන්.",
+      message: "Ticket is valid. Entry approved.",
       ticket: updatedTicket,
     });
   } catch (err) {
     console.error("Scan error:", err);
-    return res.status(500).json({ status: "ERROR", message: "Ticket verify කරද්දී error එකක් ආවා." });
+    return res.status(500).json({ status: "ERROR", message: "Failed to verify ticket due to a server error." });
   }
 });
 
@@ -226,7 +226,7 @@ app.post("/api/tickets/physical-bulk", requireAdmin, async (req, res) => {
   try {
     const count = Number(req.body?.count);
     if (!Number.isInteger(count) || count < 1 || count > 1000) {
-      return res.status(400).json({ error: "1 සිට 1000 දක්වා valid count එකක් දෙන්න." });
+      return res.status(400).json({ error: "Please provide a valid count between 1 and 1000." });
     }
 
     const zip = new JSZip();
@@ -256,7 +256,7 @@ app.post("/api/tickets/physical-bulk", requireAdmin, async (req, res) => {
     return res.send(zipBuffer);
   } catch (err) {
     console.error("Physical bulk error:", err);
-    return res.status(500).json({ error: "Physical QR ZIP හදද්දී error එකක් ආවා." });
+    return res.status(500).json({ error: "Failed to generate physical QR ZIP due to a server error." });
   }
 });
 
