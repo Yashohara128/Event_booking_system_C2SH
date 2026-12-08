@@ -1,6 +1,6 @@
 import { Html5QrcodeScanner } from "html5-qrcode";
 
-const API_BASE = "http://localhost:5000";
+const API_BASE = "";
 const app = document.querySelector("#app");
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -137,7 +137,7 @@ async function verifyCode(code) {
   const resultEl = document.getElementById("scan-result");
   if (!code || !code.trim() || !resultEl) return;
 
-  resultEl.innerHTML = `<p style="color:#38bdf8;">System එකෙන් verify කරමින් පවතී...</p>`;
+  resultEl.innerHTML = `<p style="color:#38bdf8;">Verifying ticket with system...</p>`;
   try {
     const res = await fetch(`${API_BASE}/api/tickets/scan`, {
       method: "POST",
@@ -176,7 +176,7 @@ async function verifyCode(code) {
       </div>
     `;
   } catch {
-    resultEl.innerHTML = `<p style="color:#f87171;">Backend server එකට connect වෙන්න බැරි වුණා.</p>`;
+    resultEl.innerHTML = `<p style="color:#f87171;">Unable to connect to the backend server.</p>`;
   }
 }
 
@@ -216,7 +216,7 @@ async function render() {
           ${
             viewMode === "student"
               ? `<button id="open-admin-btn" type="button" style="background:none;border:none;color:#64748b;cursor:pointer;text-decoration:underline;font-size:12px;">Admin Team Portal</button>`
-              : `<button id="back-student-btn" type="button" style="background:none;border:none;color:#38bdf8;cursor:pointer;text-decoration:underline;font-size:12px;">← Student Form එකට යන්න</button>`
+              : `<button id="back-student-btn" type="button" style="background:none;border:none;color:#38bdf8;cursor:pointer;text-decoration:underline;font-size:12px;">← Back to Student Form</button>`
           }
         </div>
       </div>
@@ -291,7 +291,7 @@ async function render() {
       };
 
       if (!payload.slipUrl) {
-        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Bank transfer slip photo එකක් upload කරන්න.</div>`;
+        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Please upload a bank transfer slip image.</div>`;
         return;
       }
 
@@ -330,7 +330,7 @@ async function render() {
           document.getElementById("download-btn").onclick = downloadTicketCard;
         }
       } catch {
-        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Backend server එකට connect වෙන්න බැරි වුණා.</div>`;
+        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Unable to connect to the backend server.</div>`;
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Generate Entry QR Pass";
@@ -393,7 +393,7 @@ async function render() {
           viewMode = "admin_panel";
           render();
         } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Login වෙද්දී server එකට connect වෙන්න බැරි වුණා.</div>`;
+          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Unable to connect to the server while logging in.</div>`;
         }
       });
     } else {
@@ -434,7 +434,7 @@ async function render() {
           viewMode = "admin_panel";
           render();
         } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Account create කරද්දී server එකට connect වෙන්න බැරි වුණා.</div>`;
+          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Unable to connect to the server while creating account.</div>`;
         }
       });
     }
@@ -467,14 +467,14 @@ async function render() {
     if (adminTab === "scan") {
       sub.innerHTML = `
         <div style="margin-bottom:14px;padding:12px;border-radius:10px;background:#090f1d;border:1px solid #1e293b;">
-          <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">QR Image File එකක් Upload කර Scan කරන්න</div>
+          <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Upload a QR Image File to Scan</div>
           <input id="qr-file-input" type="file" accept="image/*" style="color:#cbd5e1;font-size:13px;" />
         </div>
 
         <div style="margin-bottom:16px;padding:12px;border-radius:10px;background:#090f1d;border:1px solid #1e293b;">
           <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Manual Ticket Code Lookup</div>
           <div style="display:flex;gap:8px;">
-            <input id="manual-code-input" placeholder="TKT-... code එක paste කරන්න" style="${inputStyle};flex:1;" />
+            <input id="manual-code-input" placeholder="Paste TKT-... code here" style="${inputStyle};flex:1;" />
             <button id="manual-verify-btn" type="button" style="${primaryBtn}">Verify</button>
           </div>
         </div>
@@ -496,7 +496,7 @@ async function render() {
           const decodedText = await tempScanner.scanFile(file, true);
           await verifyCode(decodedText);
         } catch {
-          document.getElementById("scan-result").innerHTML = `<p style="color:#f87171;">මේ image එකෙන් QR code එක කියවගන්න බැරි වුණා.</p>`;
+          document.getElementById("scan-result").innerHTML = `<p style="color:#f87171;">Could not read a QR code from this image.</p>`;
         } finally {
           tempScanner.clear().catch(() => {});
         }
@@ -507,7 +507,7 @@ async function render() {
       sub.innerHTML = `
         <form id="phys-form" style="display:flex;flex-direction:column;gap:12px;">
           <label style="font-size:13px;color:#cbd5e1;">
-            Physical Ticket QRs කීයක් generate කරන්නද?
+            How many Physical Ticket QRs should be generated?
             <input id="phys-count" type="number" min="1" max="1000" value="25" required style="${inputStyle};margin-top:8px;width:100%;box-sizing:border-box;" />
           </label>
           <button id="phys-btn" type="submit" style="${primaryBtn}">Generate & Download ZIP</button>
@@ -544,7 +544,7 @@ async function render() {
           a.click();
           window.URL.revokeObjectURL(url);
         } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">ZIP download කරද්දී error එකක් ආවා.</div>`;
+          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Failed to download the ZIP file.</div>`;
         } finally {
           btn.disabled = false;
           btn.textContent = "Generate & Download ZIP";
