@@ -1,557 +1,804 @@
-import { Html5QrcodeScanner } from "html5-qrcode";
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
-const API_BASE = "http://localhost:5000";
-const app = document.querySelector("#app");
+const state = {
+  darkMode: false,
+  view: 'admin', // 'admin' | 'student'
+  adminTab: 'register', // 'login' | 'register'
+  statusMessage: '',
+  statusType: 'info', // 'info' | 'success' | 'error'
+  submitting: false,
+};
 
-const urlParams = new URLSearchParams(window.location.search);
-let adminToken = sessionStorage.getItem("c2sh_admin_token") || "";
-let currentAdmin = JSON.parse(sessionStorage.getItem("c2sh_admin_user") || "null");
+const app = document.querySelector('#app');
 
-let viewMode = urlParams.get("admin") === "1"
-  ? (adminToken ? "admin_panel" : "admin_auth")
-  : "student"; // "student" | "admin_auth" | "admin_panel"
+function injectStyles() {
+  if (document.querySelector('#c2sh-portal-styles')) return;
 
-let authSubTab = "login"; // "login" | "register"
-let adminTab = "scan"; // "scan" | "physical"
-
-let generatedTicket = null;
-let qrImageData = "";
-let slipDataUrl = "";
-let scannerInstance = null;
-let lastScanned = { code: "", time: 0 };
-
-function compressImageToDataUrl(file, maxWidth = 800, quality = 0.65) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, maxWidth / img.width);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.onerror = reject;
-      img.src = e.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-function downloadTicketCard() {
-  if (!generatedTicket || !qrImageData) return;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 840;
-  const ctx = canvas.getContext("2d");
-
-  ctx.fillStyle = "#060b14";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.strokeStyle = "#00f0ff";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(24, 24, 592, 792);
-
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(28, 28, 584, 784);
-
-  ctx.fillStyle = "#00f0ff";
-  ctx.font = "bold 24px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText("C²SH // HORIZON CAMPUS", 60, 78);
-
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "15px system-ui, sans-serif";
-  ctx.fillText(`Film Screening Pass • ${generatedTicket.ticketNumber}`, 60, 108);
-
-  const qrImg = new Image();
-  qrImg.onload = () => {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(180, 135, 280, 280);
-    ctx.drawImage(qrImg, 190, 145, 260, 260);
-
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "600 17px system-ui, sans-serif";
-    const lines = [
-      `Student Name : ${generatedTicket.studentName}`,
-      `Student ID   : ${generatedTicket.studentId}`,
-      `Faculty      : ${generatedTicket.faculty}`,
-      `Student Mail : ${generatedTicket.studentMail}`,
-      `Phone No     : ${generatedTicket.phoneNo}`,
-      `Personal Mail: ${generatedTicket.personalMail}`,
-    ];
-
-    let y = 468;
-    for (const line of lines) {
-      ctx.fillText(line, 60, y);
-      y += 42;
+  const style = document.createElement('style');
+  style.id = 'c2sh-portal-styles';
+  style.textContent = `
+    :root {
+      --bg-image: url('https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1920&q=80');
+      --overlay-bg: rgba(255, 255, 255, 0.28);
+      --card-bg: rgba(255, 255, 255, 0.94);
+      --card-border: rgba(226, 232, 240, 0.9);
+      --text-primary: #1e293b;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --callout-bg: #eef7fc;
+      --callout-border: #bae0f5;
+      --pill-bg: #e0f2fe;
+      --pill-border: #7dd3fc;
+      --pill-text: #0284c7;
+      --input-bg: #ffffff;
+      --input-border: #cbd5e1;
+      --input-focus: #0ea5e9;
+      --tab-border: #e2e8f0;
+      --tab-active-bg: #ecfeff;
+      --tab-active-border: #67e8f9;
+      --tab-active-text: #0284c7;
+      --btn-bg: #05c489;
+      --btn-hover: #04a976;
+      --btn-text: #ffffff;
+      --shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
     }
 
-    ctx.fillStyle = "#10b981";
-    ctx.font = "bold 14px ui-monospace, monospace";
-    ctx.fillText("VERIFIED BY C²SH SECURITY GATE SYSTEM", 60, 765);
+    html.dark {
+      --overlay-bg: rgba(4, 12, 24, 0.65);
+      --card-bg: rgba(11, 22, 38, 0.94);
+      --card-border: rgba(30, 58, 95, 0.85);
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --callout-bg: rgba(14, 116, 144, 0.16);
+      --callout-border: rgba(34, 211, 238, 0.25);
+      --pill-bg: rgba(6, 182, 212, 0.15);
+      --pill-border: rgba(34, 211, 238, 0.4);
+      --pill-text: #38bdf8;
+      --input-bg: #0f1f36;
+      --input-border: #1e3a5f;
+      --input-focus: #22d3ee;
+      --tab-border: #1e3a5f;
+      --tab-active-bg: rgba(14, 165, 233, 0.15);
+      --tab-active-border: #22d3ee;
+      --tab-active-text: #38bdf8;
+      --btn-bg: #05c489;
+      --btn-hover: #04a976;
+      --btn-text: #04131c;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
 
-    const a = document.createElement("a");
-    a.download = `C2SH-${generatedTicket.studentId}-${generatedTicket.ticketNumber}.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
-  };
-  qrImg.src = qrImageData;
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        'Segoe UI', Roboto, sans-serif;
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    .page-bg {
+      min-height: 100vh;
+      background-image: var(--bg-image);
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+
+    .page-overlay {
+      min-height: 100vh;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(1.5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+
+    .portal-card {
+      width: 100%;
+      max-width: 780px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      padding: 28px 32px 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .top-utility-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--input-border);
+      background: var(--input-bg);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--input-focus);
+      transform: translateY(-1px);
+    }
+
+    .console-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: #e6f7f1;
+      border: 1px solid #9be4cb;
+      color: #059669;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+
+    .info-callout {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      background: var(--callout-bg);
+      border: 1px solid var(--callout-border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+
+    .callout-title,
+    .info-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .callout-desc,
+    .info-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .role-pill {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      color: var(--pill-text);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .tab-btn {
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--tab-border);
+      background: var(--input-bg);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--tab-active-bg);
+      border-color: var(--tab-active-border);
+      color: var(--tab-active-text);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px 20px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .full-span {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    input {
+      width: 100%;
+      padding: 13px 15px;
+      border-radius: 11px;
+      border: 1px solid var(--input-border);
+      background: var(--input-bg);
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input::placeholder {
+      color: var(--text-muted);
+    }
+
+    input:focus {
+      border-color: var(--input-focus);
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+    }
+
+    .primary-btn {
+      margin-top: 4px;
+      padding: 14px 20px;
+      border: none;
+      border-radius: 11px;
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      background: var(--btn-hover);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: scale(0.995);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .status-banner {
+      margin-bottom: 16px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .status-banner.hidden {
+      display: none;
+    }
+
+    .status-info {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+
+    .status-success {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .status-error {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    .portal-footer {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--tab-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: #0284c7;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    html.dark .link-btn {
+      color: #38bdf8;
+    }
+
+    @media (max-width: 640px) {
+      .portal-card {
+        padding: 20px 18px;
+      }
+
+      .form-grid,
+      .auth-tabs {
+        grid-template-columns: 1fr;
+      }
+
+      .info-callout {
+        flex-direction: column;
+      }
+    }
+  `;
+  document.head.appendChild(style);
 }
 
-async function cleanupScanner() {
-  if (scannerInstance) {
-    try {
-      await scannerInstance.clear();
-    } catch {}
-    scannerInstance = null;
+function applyTheme() {
+  document.documentElement.classList.toggle('dark', state.darkMode);
+}
+
+function setStatus(message, type = 'info') {
+  state.statusMessage = message;
+  state.statusType = type;
+  renderStatusBanner();
+}
+
+function renderStatusBanner() {
+  const banner = document.querySelector('#status-banner');
+  if (!banner) return;
+
+  if (!state.statusMessage) {
+    banner.className = 'status-banner hidden';
+    banner.textContent = '';
+    return;
   }
+
+  banner.className = `status-banner status-${state.statusType}`;
+  banner.textContent = state.statusMessage;
 }
 
-function initScanner() {
-  const readerEl = document.getElementById("qr-reader");
-  const resultEl = document.getElementById("scan-result");
-  if (!readerEl || !resultEl) return;
-
-  scannerInstance = new Html5QrcodeScanner(
-    "qr-reader",
-    { fps: 10, qrbox: { width: 250, height: 250 } },
-    false
-  );
-
-  scannerInstance.render(async (decodedText) => {
-    const now = Date.now();
-    if (lastScanned.code === decodedText && now - lastScanned.time < 2500) {
-      return;
-    }
-    lastScanned = { code: decodedText, time: now };
-    await verifyCode(decodedText);
-  }, () => {});
-}
-
-async function verifyCode(code) {
-  const resultEl = document.getElementById("scan-result");
-  if (!code || !code.trim() || !resultEl) return;
-
-  resultEl.innerHTML = `<p style="color:#38bdf8;">System එකෙන් verify කරමින් පවතී...</p>`;
-  try {
-    const res = await fetch(`${API_BASE}/api/tickets/scan`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-admin-token": adminToken,
-      },
-      body: JSON.stringify({ ticketCode: code.trim() }),
-    });
-    const data = await res.json();
-    const ok = data.status === "VERIFIED";
-    const t = data.ticket;
-
-    resultEl.innerHTML = `
-      <div style="padding:18px;border-radius:12px;border:1.5px solid ${ok ? "#10b981" : "#ef4444"};background:${ok ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)"};text-align:left;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h3 style="margin:0;color:${ok ? "#34d399" : "#f87171"};">${ok ? "AUTO VERIFIED — ENTRY ALLOWED" : "BLOCKED — " + data.status}</h3>
-          <span style="font-size:12px;padding:3px 8px;border-radius:999px;background:#0f172a;border:1px solid #334155;color:#cbd5e1;">${t ? t.ticketNumber : "N/A"}</span>
+function renderAdminForm() {
+  if (state.adminTab === 'login') {
+    return `
+      <form id="admin-login-form" class="form-grid" novalidate>
+        <div class="field-group full-span">
+          <label for="login-email">Admin Email</label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            placeholder="member@c2sh.lk"
+            required
+          />
         </div>
-        <p style="margin:0 0 12px 0;color:#e2e8f0;">${data.message}</p>
-        ${
-          t
-            ? `
-          <div style="display:grid;gap:6px;font-size:14px;color:#cbd5e1;background:#0b1220;padding:12px;border-radius:8px;border:1px solid #1e293b;">
-            <div><strong style="color:#94a3b8;">Student Name:</strong> ${t.studentName}</div>
-            <div><strong style="color:#94a3b8;">Student ID:</strong> ${t.studentId}</div>
-            <div><strong style="color:#94a3b8;">Faculty:</strong> ${t.faculty}</div>
-            <div><strong style="color:#94a3b8;">Student Mail:</strong> ${t.studentMail}</div>
-            <div><strong style="color:#94a3b8;">Phone No:</strong> ${t.phoneNo}</div>
-            <div><strong style="color:#94a3b8;">Personal Mail:</strong> ${t.personalMail}</div>
-            <div><strong style="color:#94a3b8;">Ticket Type:</strong> ${t.type}</div>
-          </div>
-        `
-            : ""
-        }
-      </div>
+
+        <div class="field-group full-span">
+          <label for="login-password">Password</label>
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            placeholder="Enter your password"
+            required
+          />
+        </div>
+
+        <button
+          type="submit"
+          class="primary-btn full-span"
+          ${state.submitting ? 'disabled' : ''}
+        >
+          ${state.submitting ? 'Signing In...' : 'Login to Admin Console'}
+        </button>
+      </form>
     `;
-  } catch {
-    resultEl.innerHTML = `<p style="color:#f87171;">Backend server එකට connect වෙන්න බැරි වුණා.</p>`;
   }
+
+  return `
+    <form id="admin-register-form" class="form-grid" novalidate>
+      <div class="field-group">
+        <label for="reg-name">Full Name</label>
+        <input
+          id="reg-name"
+          name="fullName"
+          type="text"
+          placeholder="Member Name"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="reg-email">Admin Email</label>
+        <input
+          id="reg-email"
+          name="email"
+          type="email"
+          placeholder="member@c2sh.lk"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="reg-password">Password</label>
+        <input
+          id="reg-password"
+          name="password"
+          type="password"
+          minlength="6"
+          placeholder="Min 6 characters"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="reg-invite">C²SH Club Invite Code</label>
+        <input
+          id="reg-invite"
+          name="inviteCode"
+          type="text"
+          placeholder="C2SH-XXX-XXX"
+          required
+        />
+      </div>
+
+      <button
+        type="submit"
+        class="primary-btn full-span"
+        ${state.submitting ? 'disabled' : ''}
+      >
+        ${state.submitting ? 'Creating Account...' : 'Register Admin Account'}
+      </button>
+    </form>
+  `;
 }
 
-async function render() {
-  await cleanupScanner();
+function renderStudentForm() {
+  return `
+    <div class="info-callout">
+      <div>
+        <div class="info-title">C²SH Event Pass Registration</div>
+        <div class="info-subtitle">
+          Submit your details to generate your event pass and QR code.
+        </div>
+      </div>
+      <span class="role-pill">STUDENT PASS</span>
+    </div>
 
-  const inputStyle =
-    "padding:12px 14px;border-radius:8px;border:1px solid #263349;background:#090f1d;color:#f8fafc;font-size:14px;outline:none;";
-  const primaryBtn =
-    "padding:12px 18px;border-radius:8px;border:none;background:linear-gradient(135deg,#06b6d4,#10b981);color:#041019;font-weight:700;font-size:14px;cursor:pointer;letter-spacing:0.3px;";
+    <form id="student-pass-form" class="form-grid" novalidate>
+      <div class="field-group">
+        <label for="student-name">Full Name</label>
+        <input
+          id="student-name"
+          name="fullName"
+          type="text"
+          placeholder="Your full name"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="student-email">Campus / Personal Email</label>
+        <input
+          id="student-email"
+          name="email"
+          type="email"
+          placeholder="student@horizoncampus.edu.lk"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="student-nic">NIC / Student ID</label>
+        <input
+          id="student-nic"
+          name="nic"
+          type="text"
+          placeholder="200XXXXXXXXX"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="student-batch">Faculty / Batch</label>
+        <input
+          id="student-batch"
+          name="batch"
+          type="text"
+          placeholder="e.g. IT / Batch 11"
+          required
+        />
+      </div>
+
+      <button
+        type="submit"
+        class="primary-btn full-span"
+        ${state.submitting ? 'disabled' : ''}
+      >
+        ${state.submitting ? 'Submitting...' : 'Generate Pass'}
+      </button>
+    </form>
+  `;
+}
+
+function render() {
+  injectStyles();
+  applyTheme();
 
   app.innerHTML = `
-    <div style="min-height:100vh;background:radial-gradient(circle at top,#0f1f38 0%,#060a12 65%);color:#f1f5f9;font-family:Inter,system-ui,-apple-system,sans-serif;padding:28px 14px;">
-      <div style="max-width:640px;margin:0 auto;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.22);padding:28px;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,0.55);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #1e293b;padding-bottom:16px;margin-bottom:22px;">
-          <div>
-            <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:#22d3ee;text-transform:uppercase;">C²SH • Horizon Campus</div>
-            <h1 style="font-size:21px;margin:4px 0 0 0;font-weight:700;">Film Screening Pass Portal</h1>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:11px;padding:5px 10px;border-radius:999px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.35);color:#67e8f9;font-weight:600;">
-              ${viewMode === "student" ? "STUDENT PASS" : "ADMIN CONSOLE"}
-            </span>
-            ${
-              viewMode === "admin_panel" && adminToken
-                ? `<button id="logout-btn" type="button" style="font-size:11px;padding:5px 10px;border-radius:8px;border:1px solid #ef4444;background:rgba(239,68,68,0.12);color:#fca5a5;cursor:pointer;">Logout</button>`
-                : ""
-            }
-          </div>
-        </div>
+    <div class="page-bg">
+      <div class="page-overlay">
+        <main class="portal-card">
+          <header class="portal-header">
+            <div class="top-utility-row">
+              <button
+                type="button"
+                id="theme-toggle-btn"
+                class="theme-btn"
+                aria-label="Toggle color theme"
+              >
+                <span class="theme-icon">${state.darkMode ? '☀️' : '🌗'}</span>
+                <span>${state.darkMode ? 'Light Mode' : 'Dark Mode'}</span>
+              </button>
 
-        <div id="msg-box"></div>
-        <div id="main-content"></div>
+              <span class="console-badge">
+                <span class="badge-dot"></span>
+                ${state.view === 'admin' ? 'ADMIN CONSOLE' : 'PASS PORTAL'}
+              </span>
+            </div>
+          </header>
 
-        <div style="margin-top:26px;padding-top:14px;border-top:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#64748b;">
-          <span>Community of Cybersecurity — Horizon Campus</span>
+          <div id="status-banner" class="status-banner hidden"></div>
+
           ${
-            viewMode === "student"
-              ? `<button id="open-admin-btn" type="button" style="background:none;border:none;color:#64748b;cursor:pointer;text-decoration:underline;font-size:12px;">Admin Team Portal</button>`
-              : `<button id="back-student-btn" type="button" style="background:none;border:none;color:#38bdf8;cursor:pointer;text-decoration:underline;font-size:12px;">← Student Form එකට යන්න</button>`
+            state.view === 'admin'
+              ? `
+                <section class="info-callout">
+                  <div>
+                    <h1 class="callout-title">
+                      C²SH Gate Verification &amp; Physical Pass Management
+                    </h1>
+                    <p class="callout-desc">
+                      Authenticated admin actions automatically lock scanned QR tickets in Firestore.
+                    </p>
+                  </div>
+                  <span class="role-pill">ROLE: ADMIN</span>
+                </section>
+
+                <div class="auth-tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-login"
+                    aria-selected="${state.adminTab === 'login'}"
+                    class="tab-btn ${state.adminTab === 'login' ? 'active' : ''}"
+                  >
+                    Admin Login
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-register"
+                    aria-selected="${state.adminTab === 'register'}"
+                    class="tab-btn ${state.adminTab === 'register' ? 'active' : ''}"
+                  >
+                    Create Admin Account
+                  </button>
+                </div>
+
+                ${renderAdminForm()}
+              `
+              : renderStudentForm()
           }
-        </div>
+
+          <footer class="portal-footer">
+            <span>Community of Cybersecurity (C²SH) • Horizon Campus</span>
+            ${
+              state.view === 'admin'
+                ? `<button type="button" id="switch-to-student" class="link-btn">← Back to Student Pass Form</button>`
+                : `<button type="button" id="switch-to-admin" class="link-btn">Admin Console →</button>`
+            }
+          </footer>
+        </main>
       </div>
     </div>
   `;
 
-  const msgBox = document.getElementById("msg-box");
-  const mainContent = document.getElementById("main-content");
+  renderStatusBanner();
+  bindEvents();
+}
 
-  document.getElementById("open-admin-btn")?.addEventListener("click", () => {
-    viewMode = adminToken ? "admin_panel" : "admin_auth";
+function bindEvents() {
+  document.querySelector('#theme-toggle-btn')?.addEventListener('click', () => {
+    state.darkMode = !state.darkMode;
+    state.statusMessage = '';
     render();
   });
 
-  document.getElementById("back-student-btn")?.addEventListener("click", () => {
-    viewMode = "student";
+  document.querySelector('#tab-login')?.addEventListener('click', () => {
+    state.adminTab = 'login';
+    state.statusMessage = '';
     render();
   });
 
-  document.getElementById("logout-btn")?.addEventListener("click", () => {
-    adminToken = "";
-    currentAdmin = null;
-    sessionStorage.removeItem("c2sh_admin_token");
-    sessionStorage.removeItem("c2sh_admin_user");
-    viewMode = "admin_auth";
+  document.querySelector('#tab-register')?.addEventListener('click', () => {
+    state.adminTab = 'register';
+    state.statusMessage = '';
     render();
   });
 
-  // STUDENT VIEW
-  if (viewMode === "student") {
-    mainContent.innerHTML = `
-      <form id="reg-form" style="display:flex;flex-direction:column;gap:12px;">
-        <input name="studentName" placeholder="Student Name" required style="${inputStyle}" />
-        <input name="faculty" placeholder="Faculty (e.g., Faculty of Computing)" required style="${inputStyle}" />
-        <input name="studentId" placeholder="Student ID (e.g., HC/IT/24/001)" required style="${inputStyle}" />
-        <input type="email" name="studentMail" placeholder="Student Mail (e.g., id@horizoncampus.edu.lk)" required style="${inputStyle}" />
-        <input name="phoneNo" placeholder="Phone No (e.g., 0771234567)" required style="${inputStyle}" />
-        <input type="email" name="personalMail" placeholder="Personal Mail (e.g., name@gmail.com)" required style="${inputStyle}" />
+  document.querySelector('#switch-to-student')?.addEventListener('click', () => {
+    state.view = 'student';
+    state.statusMessage = '';
+    render();
+  });
 
-        <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#cbd5e1;background:#090f1d;padding:12px 14px;border-radius:8px;border:1px dashed #334155;">
-          <span>Upload Bank Transfer Slip</span>
-          <input id="slip-input" type="file" accept="image/*" required style="color:#94a3b8;font-size:13px;" />
-        </label>
-        <img id="slip-preview" style="display:none;max-height:160px;border-radius:8px;object-fit:contain;border:1px solid #1e293b;" />
+  document.querySelector('#switch-to-admin')?.addEventListener('click', () => {
+    state.view = 'admin';
+    state.statusMessage = '';
+    render();
+  });
 
-        <button id="reg-submit" type="submit" style="${primaryBtn};margin-top:4px;">Generate Entry QR Pass</button>
-      </form>
-      <div id="ticket-output"></div>
-    `;
-
-    document.getElementById("slip-input").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      slipDataUrl = await compressImageToDataUrl(file);
-      const preview = document.getElementById("slip-preview");
-      preview.src = slipDataUrl;
-      preview.style.display = "block";
-    });
-
-    document.getElementById("reg-form").addEventListener("submit", async (e) => {
+  document
+    .querySelector('#admin-register-form')
+    ?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      msgBox.innerHTML = "";
-      const fd = new FormData(e.target);
+      const formData = new FormData(e.currentTarget);
       const payload = {
-        studentName: fd.get("studentName"),
-        faculty: fd.get("faculty"),
-        studentId: fd.get("studentId"),
-        studentMail: fd.get("studentMail"),
-        phoneNo: fd.get("phoneNo"),
-        personalMail: fd.get("personalMail"),
-        slipUrl: slipDataUrl,
+        fullName: String(formData.get('fullName') || '').trim(),
+        email: String(formData.get('email') || '').trim(),
+        password: String(formData.get('password') || ''),
+        inviteCode: String(formData.get('inviteCode') || '').trim(),
       };
 
-      if (!payload.slipUrl) {
-        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Bank transfer slip photo එකක් upload කරන්න.</div>`;
+      if (!payload.fullName || !payload.email || payload.password.length < 6 || !payload.inviteCode) {
+        setStatus(
+          'Please fill in all fields (Password must be at least 6 characters).',
+          'error'
+        );
         return;
       }
 
-      const submitBtn = document.getElementById("reg-submit");
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Generating Secure QR Pass...";
+      state.submitting = true;
+      render();
 
       try {
-        const res = await fetch(`${API_BASE}/api/tickets/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+        const res = await fetch(`${API_BASE}/api/admin/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${data.error}</div>`;
-        } else {
-          generatedTicket = data.ticket;
-          qrImageData = data.qrImage;
+        const data = await res.json().catch(() => ({}));
 
-          document.getElementById("ticket-output").innerHTML = `
-            <div style="margin-top:24px;padding:22px;border-radius:12px;background:#090f1d;border:1px solid rgba(16,185,129,0.4);text-align:center;">
-              <div style="font-size:12px;color:#34d399;font-weight:700;letter-spacing:1px;">PASS ISSUED • ${generatedTicket.ticketNumber}</div>
-              <img src="${qrImageData}" alt="QR Code" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:10px;margin:14px auto;display:block;" />
-              <div style="text-align:left;font-size:13.5px;line-height:1.75;color:#cbd5e1;background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;">
-                <div><strong style="color:#94a3b8;">Name:</strong> ${generatedTicket.studentName}</div>
-                <div><strong style="color:#94a3b8;">Faculty:</strong> ${generatedTicket.faculty}</div>
-                <div><strong style="color:#94a3b8;">Student ID:</strong> ${generatedTicket.studentId}</div>
-                <div><strong style="color:#94a3b8;">Student Mail:</strong> ${generatedTicket.studentMail}</div>
-                <div><strong style="color:#94a3b8;">Phone No:</strong> ${generatedTicket.phoneNo}</div>
-                <div><strong style="color:#94a3b8;">Personal Mail:</strong> ${generatedTicket.personalMail}</div>
-              </div>
-              <button id="download-btn" type="button" style="${primaryBtn};margin-top:16px;width:100%;">Download QR Ticket Card (PNG)</button>
-            </div>
-          `;
-          document.getElementById("download-btn").onclick = downloadTicketCard;
+        if (!res.ok) {
+          throw new Error(data.message || 'Failed to register admin account.');
         }
-      } catch {
-        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Backend server එකට connect වෙන්න බැරි වුණා.</div>`;
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Generate Entry QR Pass";
+
+        state.submitting = false;
+        state.adminTab = 'login';
+        render();
+        setStatus('Admin account created successfully. Please log in.', 'success');
+      } catch (err) {
+        state.submitting = false;
+        render();
+        setStatus(err.message || 'Unable to connect to server.', 'error');
       }
     });
-  }
 
-  // ADMIN LOGIN & ACCOUNT REGISTRATION
-  else if (viewMode === "admin_auth") {
-    mainContent.innerHTML = `
-      <div style="display:flex;gap:8px;margin-bottom:18px;">
-        <button id="auth-tab-login" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${authSubTab === "login" ? "#22d3ee" : "#263349"};background:${authSubTab === "login" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Admin Login</button>
-        <button id="auth-tab-register" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${authSubTab === "register" ? "#22d3ee" : "#263349"};background:${authSubTab === "register" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Create Admin Account</button>
-      </div>
-      <div id="auth-form-box"></div>
-    `;
-
-    document.getElementById("auth-tab-login").onclick = () => {
-      authSubTab = "login";
-      render();
-    };
-    document.getElementById("auth-tab-register").onclick = () => {
-      authSubTab = "register";
-      render();
-    };
-
-    const formBox = document.getElementById("auth-form-box");
-
-    if (authSubTab === "login") {
-      formBox.innerHTML = `
-        <form id="admin-login-form" style="display:flex;flex-direction:column;gap:12px;">
-          <input name="email" type="email" placeholder="Admin Email" required style="${inputStyle}" />
-          <input name="password" type="password" placeholder="Password" required style="${inputStyle}" />
-          <button type="submit" style="${primaryBtn}">Login to Admin Console</button>
-        </form>
-      `;
-
-      document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        msgBox.innerHTML = "";
-        const fd = new FormData(e.target);
-        try {
-          const res = await fetch(`${API_BASE}/api/admin/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: fd.get("email"),
-              password: fd.get("password"),
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${data.error}</div>`;
-            return;
-          }
-          adminToken = data.token;
-          currentAdmin = data.admin;
-          sessionStorage.setItem("c2sh_admin_token", adminToken);
-          sessionStorage.setItem("c2sh_admin_user", JSON.stringify(currentAdmin));
-          viewMode = "admin_panel";
-          render();
-        } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Login වෙද්දී server එකට connect වෙන්න බැරි වුණා.</div>`;
-        }
-      });
-    } else {
-      formBox.innerHTML = `
-        <form id="admin-reg-form" style="display:flex;flex-direction:column;gap:12px;">
-          <input name="name" placeholder="Full Name (e.g., Yasho Ganewaththa)" required style="${inputStyle}" />
-          <input name="email" type="email" placeholder="Admin Email" required style="${inputStyle}" />
-          <input name="password" type="password" placeholder="Create Password (min 6 chars)" minlength="6" required style="${inputStyle}" />
-          <input name="inviteCode" placeholder="C²SH Club Invite Code (e.g., C2SH-CLUB-2026)" required style="${inputStyle}" />
-          <button type="submit" style="${primaryBtn}">Register Admin Account</button>
-        </form>
-      `;
-
-      document.getElementById("admin-reg-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        msgBox.innerHTML = "";
-        const fd = new FormData(e.target);
-        try {
-          const res = await fetch(`${API_BASE}/api/admin/register`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: fd.get("name"),
-              email: fd.get("email"),
-              password: fd.get("password"),
-              inviteCode: fd.get("inviteCode"),
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${data.error}</div>`;
-            return;
-          }
-          adminToken = data.token;
-          currentAdmin = data.admin;
-          sessionStorage.setItem("c2sh_admin_token", adminToken);
-          sessionStorage.setItem("c2sh_admin_user", JSON.stringify(currentAdmin));
-          viewMode = "admin_panel";
-          render();
-        } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Account create කරද්දී server එකට connect වෙන්න බැරි වුණා.</div>`;
-        }
-      });
-    }
-  }
-
-  // ADMIN ONLY PANEL
-  else if (viewMode === "admin_panel") {
-    mainContent.innerHTML = `
-      <div style="font-size:12px;color:#94a3b8;margin-bottom:14px;padding:10px 12px;border-radius:8px;background:#090f1d;border:1px solid #1e293b;">
-        Logged in as: <strong style="color:#34d399;">${currentAdmin?.name || "C²SH Admin"}</strong> (${currentAdmin?.email || ""})
-      </div>
-      <div style="display:flex;gap:8px;margin-bottom:20px;">
-        <button id="atab-scan" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${adminTab === "scan" ? "#22d3ee" : "#263349"};background:${adminTab === "scan" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Entrance Scanner</button>
-        <button id="atab-phys" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${adminTab === "physical" ? "#22d3ee" : "#263349"};background:${adminTab === "physical" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Physical QR Bulk</button>
-      </div>
-      <div id="admin-subcontent"></div>
-    `;
-
-    document.getElementById("atab-scan").onclick = () => {
-      adminTab = "scan";
-      render();
-    };
-    document.getElementById("atab-phys").onclick = () => {
-      adminTab = "physical";
-      render();
-    };
-
-    const sub = document.getElementById("admin-subcontent");
-
-    if (adminTab === "scan") {
-      sub.innerHTML = `
-        <div style="margin-bottom:14px;padding:12px;border-radius:10px;background:#090f1d;border:1px solid #1e293b;">
-          <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">QR Image File එකක් Upload කර Scan කරන්න</div>
-          <input id="qr-file-input" type="file" accept="image/*" style="color:#cbd5e1;font-size:13px;" />
-        </div>
-
-        <div style="margin-bottom:16px;padding:12px;border-radius:10px;background:#090f1d;border:1px solid #1e293b;">
-          <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Manual Ticket Code Lookup</div>
-          <div style="display:flex;gap:8px;">
-            <input id="manual-code-input" placeholder="TKT-... code එක paste කරන්න" style="${inputStyle};flex:1;" />
-            <button id="manual-verify-btn" type="button" style="${primaryBtn}">Verify</button>
-          </div>
-        </div>
-
-        <div id="qr-reader" style="margin-bottom:16px;"></div>
-        <div id="scan-result"></div>
-      `;
-
-      document.getElementById("manual-verify-btn").onclick = () => {
-        verifyCode(document.getElementById("manual-code-input").value);
+  document
+    .querySelector('#admin-login-form')
+    ?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.currentTarget);
+      const payload = {
+        email: String(formData.get('email') || '').trim(),
+        password: String(formData.get('password') || ''),
       };
 
-      document.getElementById("qr-file-input").addEventListener("change", async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const { Html5Qrcode } = await import("html5-qrcode");
-        const tempScanner = new Html5Qrcode("qr-reader");
-        try {
-          const decodedText = await tempScanner.scanFile(file, true);
-          await verifyCode(decodedText);
-        } catch {
-          document.getElementById("scan-result").innerHTML = `<p style="color:#f87171;">මේ image එකෙන් QR code එක කියවගන්න බැරි වුණා.</p>`;
-        } finally {
-          tempScanner.clear().catch(() => {});
+      if (!payload.email || !payload.password) {
+        setStatus('Please enter both Admin Email and Password.', 'error');
+        return;
+      }
+
+      state.submitting = true;
+      render();
+
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          throw new Error(data.message || 'Invalid credentials.');
         }
-      });
 
-      initScanner();
-    } else {
-      sub.innerHTML = `
-        <form id="phys-form" style="display:flex;flex-direction:column;gap:12px;">
-          <label style="font-size:13px;color:#cbd5e1;">
-            Physical Ticket QRs කීයක් generate කරන්නද?
-            <input id="phys-count" type="number" min="1" max="1000" value="25" required style="${inputStyle};margin-top:8px;width:100%;box-sizing:border-box;" />
-          </label>
-          <button id="phys-btn" type="submit" style="${primaryBtn}">Generate & Download ZIP</button>
-        </form>
-      `;
-
-      document.getElementById("phys-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        msgBox.innerHTML = "";
-        const count = Number(document.getElementById("phys-count").value);
-        const btn = document.getElementById("phys-btn");
-        btn.disabled = true;
-        btn.textContent = "Generating ZIP...";
-
-        try {
-          const res = await fetch(`${API_BASE}/api/tickets/physical-bulk`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-admin-token": adminToken,
-            },
-            body: JSON.stringify({ count }),
-          });
-          if (!res.ok) {
-            const err = await res.json();
-            msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${err.error}</div>`;
-            return;
-          }
-          const blob = await res.blob();
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `c2sh-physical-qr-${count}.zip`;
-          a.click();
-          window.URL.revokeObjectURL(url);
-        } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">ZIP download කරද්දී error එකක් ආවා.</div>`;
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "Generate & Download ZIP";
+        if (data.token) {
+          localStorage.setItem('c2sh_admin_token', data.token);
         }
-      });
-    }
-  }
+
+        state.submitting = false;
+        render();
+        setStatus('Authenticated successfully.', 'success');
+      } catch (err) {
+        state.submitting = false;
+        render();
+        setStatus(err.message || 'Unable to log in.', 'error');
+      }
+    });
+
+  document
+    .querySelector('#student-pass-form')
+    ?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.currentTarget);
+      const payload = {
+        fullName: String(formData.get('fullName') || '').trim(),
+        email: String(formData.get('email') || '').trim(),
+        nic: String(formData.get('nic') || '').trim(),
+        batch: String(formData.get('batch') || '').trim(),
+      };
+
+      if (!payload.fullName || !payload.email || !payload.nic || !payload.batch) {
+        setStatus('Please complete all student pass fields.', 'error');
+        return;
+      }
+
+      state.submitting = true;
+      render();
+
+      try {
+        const res = await fetch(`${API_BASE}/api/passes/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          throw new Error(data.message || 'Pass registration failed.');
+        }
+
+        state.submitting = false;
+        render();
+        setStatus('Pass request submitted successfully!', 'success');
+      } catch (err) {
+        state.submitting = false;
+        render();
+        setStatus(err.message || 'Unable to submit pass request.', 'error');
+      }
+    });
 }
 
 render();
