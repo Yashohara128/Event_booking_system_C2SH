@@ -6,6 +6,7 @@ const app = document.querySelector("#app");
 
 const LOGO_CANDIDATES = [
   "/c2sh-logo.jpg.jpg",
+  "c2sh-logo.jpg.jpg",
   "/c2sh-logo.jpg",
   "/c2sh-logo.jpeg",
   "/c2sh-logo.png",
@@ -13,6 +14,7 @@ const LOGO_CANDIDATES = [
 
 const CAMPUS_CANDIDATES = [
   "/campus.jpeg.jpeg",
+  "campus.jpeg.jpeg",
   "/campus.jpeg",
   "/campus.jpg",
   "/campus.png",
@@ -62,6 +64,7 @@ function loadImageWithFallback(candidates, onSuccess, onFail) {
       return;
     }
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => onSuccess(img, candidates[idx]);
     img.onerror = () => {
       idx += 1;
@@ -90,7 +93,7 @@ function attachFallbackToDomImages() {
         imgEl.style.display = "none";
         if (fallbackSelector) {
           const fb = document.querySelector(fallbackSelector);
-          if (fb) fb.style.display = fb.dataset.display || "block";
+          if (fb) fb.style.display = fb.dataset.display || "grid";
         }
       }
     };
