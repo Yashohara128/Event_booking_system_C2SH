@@ -1,7 +1,7 @@
 import "./style.css";
 import { Html5QrcodeScanner } from "html5-qrcode";
 
-const API_BASE = "http://localhost:5000";
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const app = document.querySelector("#app");
 
 const LOGO_CANDIDATES = [
@@ -243,7 +243,12 @@ async function verifyCode(code) {
       },
       body: JSON.stringify({ ticketCode: code.trim() }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && !data.status) {
+      resultEl.innerHTML = `<div class="alert-err">${data.error || "Failed to verify the ticket."}</div>`;
+      return;
+    }
+
     const ok = data.status === "VERIFIED";
     const t = data.ticket;
 
@@ -251,13 +256,13 @@ async function verifyCode(code) {
       <div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
           <h3 class="font-display" style="margin:0;font-size:17px;color:${ok ? "var(--emerald)" : "var(--rose)"};">
-            ${ok ? "AUTO VERIFIED • ENTRY ALLOWED" : "ACCESS DENIED • " + data.status}
+            ${ok ? "AUTO VERIFIED • ENTRY ALLOWED" : "ACCESS DENIED • " + (data.status || "INVALID")}
           </h3>
           <span class="font-mono-code" style="font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-subtle);color:var(--text-secondary);">
             ${t ? t.ticketNumber : "UNKNOWN"}
           </span>
         </div>
-        <p style="margin:0 0 14px 0;font-size:14px;color:var(--text-primary);">${data.message}</p>
+        <p style="margin:0 0 14px 0;font-size:14px;color:var(--text-primary);">${data.message || data.error || "Verification completed."}</p>
         ${
           t
             ? `
@@ -276,7 +281,7 @@ async function verifyCode(code) {
       </div>
     `;
   } catch {
-    resultEl.innerHTML = `<div class="alert-err">Failed to verify the ticket.</div>`;
+    resultEl.innerHTML = `<div class="alert-err">Unable to connect to the server to verify the ticket.</div>`;
   }
 }
 
@@ -476,7 +481,7 @@ async function render() {
       };
 
       if (!payload.slipUrl) {
-        msgBox.innerHTML = `<div class="alert-err">Upload a bank transfer slip.</div>`;
+        msgBox.innerHTML = `<div class="alert-err">Please upload a bank transfer slip.</div>`;
         return;
       }
 
@@ -490,9 +495,9 @@ async function render() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          msgBox.innerHTML = `<div class="alert-err">${data.error}</div>`;
+          msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed to generate pass."}</div>`;
         } else {
           generatedTicket = data.ticket;
           qrImageData = data.qrImage;
@@ -527,7 +532,7 @@ async function render() {
           document.getElementById("download-btn").onclick = downloadTicketCard;
         }
       } catch {
-        msgBox.innerHTML = `<div class="alert-err">Backend error occurred.</div>`;
+        msgBox.innerHTML = `<div class="alert-err">Unable to connect to the backend server.</div>`;
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Generate Entry QR Pass";
@@ -571,9 +576,9 @@ async function render() {
             password: fd.get("password"),
           }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          msgBox.innerHTML = `<div class="alert-err">${data.error}</div>`;
+          msgBox.innerHTML = `<div class="alert-err">${data.error || "Invalid admin credentials."}</div>`;
           return;
         }
         adminToken = data.token;
@@ -583,7 +588,7 @@ async function render() {
         viewMode = "admin_panel";
         render();
       } catch {
-        msgBox.innerHTML = `<div class="alert-err">Can't connect to the server when logging in.</div>`;
+        msgBox.innerHTML = `<div class="alert-err">Unable to connect to the server while logging in.</div>`;
       }
     });
   }
@@ -689,8 +694,8 @@ async function render() {
             body: JSON.stringify({ count }),
           });
           if (!res.ok) {
-            const err = await res.json();
-            msgBox.innerHTML = `<div class="alert-err">${err.error}</div>`;
+            const err = await res.json().catch(() => ({}));
+            msgBox.innerHTML = `<div class="alert-err">${err.error || "Failed to generate ZIP archive."}</div>`;
             return;
           }
           const blob = await res.blob();
@@ -701,7 +706,7 @@ async function render() {
           a.click();
           window.URL.revokeObjectURL(url);
         } catch {
-          msgBox.innerHTML = `<div class="alert-err">ZIP download කරද්දී error එකක් ආවා.</div>`;
+          msgBox.innerHTML = `<div class="alert-err">Error downloading ZIP archive.</div>`;
         } finally {
           btn.disabled = false;
           btn.textContent = "Generate & Download ZIP";
