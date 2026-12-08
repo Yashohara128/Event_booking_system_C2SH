@@ -84,7 +84,6 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Transparent Horizon Campus background photo across the whole page */
 .bg-campus-layer {
   position: fixed;
   inset: 0;
@@ -112,7 +111,6 @@ body {
   transition: background 0.25s ease;
 }
 
-/* Subtle cyber grid + radial glow layer */
 .bg-grid-layer {
   position: fixed;
   inset: 0;
