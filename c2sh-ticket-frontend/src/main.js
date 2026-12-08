@@ -1,6 +1,6 @@
 import "./style.css";
-import c2shLogoUrl from "./assets/c2sh-logo.jpg.jpg";
-import campusBgUrl from "./assets/campus.jpeg.jpeg";
+import c2shLogoUrl from "./assets/c2sh-logo.jpg";
+import campusBgUrl from "./assets/campus.jpeg";
 import { Html5QrcodeScanner } from "html5-qrcode";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
