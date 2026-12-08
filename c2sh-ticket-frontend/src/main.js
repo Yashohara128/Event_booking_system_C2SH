@@ -1,23 +1,23 @@
 import "./style.css";
+import c2shLogoUrl from "../public/c2sh-logo.jpg.jpg";
+import campusBgUrl from "../public/campus.jpeg.jpeg";
 import { Html5QrcodeScanner } from "html5-qrcode";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const app = document.querySelector("#app");
 
 const LOGO_CANDIDATES = [
+  c2shLogoUrl,
   "/c2sh-logo.jpg.jpg",
-  "c2sh-logo.jpg.jpg",
   "/c2sh-logo.jpg",
-  "/c2sh-logo.jpeg",
   "/c2sh-logo.png",
 ];
 
 const CAMPUS_CANDIDATES = [
+  campusBgUrl,
   "/campus.jpeg.jpeg",
-  "campus.jpeg.jpeg",
   "/campus.jpeg",
   "/campus.jpg",
-  "/campus.png",
 ];
 
 let themeMode = localStorage.getItem("c2sh_theme_mode") || "dark"; // "dark" | "light"
