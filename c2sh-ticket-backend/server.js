@@ -139,6 +139,10 @@ function isEmailAllowed(email) {
   return ALLOWED_ADMIN_EMAILS.includes(normalized);
 }
 
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((email || "").trim());
+}
+
 async function getAdminByEmail(email) {
   const normalized = (email || "").trim().toLowerCase();
   if (!normalized) return null;
@@ -289,6 +293,7 @@ app.post("/api/admin/login", async (req, res) => {
   }
 });
 
+// Sends 6-digit code directly to the email entered by the admin user (no allowlist restriction on recipient mail)
 app.post("/api/admin/forgot-password", async (req, res) => {
   try {
     const email = (req.body?.email || "").trim().toLowerCase();
@@ -296,12 +301,14 @@ app.post("/api/admin/forgot-password", async (req, res) => {
 
     if (!email || !privateEmail) {
       return res.status(400).json({
-        error: "Admin email and personal/private email are required.",
+        error: "Admin email and destination email are required.",
       });
     }
 
-    if (!isEmailAllowed(email)) {
-      return res.status(403).json({ error: "This admin email is not allowlisted." });
+    if (!isValidEmail(privateEmail)) {
+      return res.status(400).json({
+        error: "Please enter a valid email address to receive the reset code.",
+      });
     }
 
     const adminRecord = await getAdminByEmail(email);
@@ -314,7 +321,7 @@ app.post("/api/admin/forgot-password", async (req, res) => {
 
     const resetPayload = {
       adminEmail: email,
-      privateEmail,
+      recipientEmail: privateEmail,
       code,
       expiresAt,
       used: false,
@@ -335,11 +342,11 @@ app.post("/api/admin/forgot-password", async (req, res) => {
         html: `<p>Your <strong>C²SH Admin</strong> password reset code is:</p><h2 style="letter-spacing:4px;">${code}</h2><p>This code expires in 10 minutes.</p>`,
       });
     } else {
-      console.log(`[DEV RESET CODE] Admin: ${email} -> Personal Mail: ${privateEmail} | Code: ${code}`);
+      console.log(`[DEV RESET CODE] Admin: ${email} -> Sent to: ${privateEmail} | Code: ${code}`);
     }
 
     return res.json({
-      message: "Reset code sent to your personal email.",
+      message: `Reset code sent to ${privateEmail}.`,
     });
   } catch (err) {
     console.error("Forgot password error:", err);
