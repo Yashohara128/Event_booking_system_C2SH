@@ -9,6 +9,14 @@ const app = document.querySelector("#app");
 const LOGO_CANDIDATES = [logoUrl];
 const CAMPUS_CANDIDATES = [campusUrl];
 
+const ALLOWED_SLIP_MIME_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "application/pdf",
+];
+const ALLOWED_SLIP_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
+
 let themeMode = localStorage.getItem("c2sh_theme_mode") || "dark"; // "dark" | "light"
 applyTheme(themeMode);
 
@@ -28,6 +36,8 @@ let adminTab = "scan"; // "scan" | "physical"
 let generatedTicket = null;
 let qrImageData = "";
 let slipDataUrl = "";
+let slipFileName = "";
+let slipMimeType = "";
 let scannerInstance = null;
 let lastScanned = { code: "", time: 0 };
 
@@ -89,6 +99,29 @@ function attachFallbackToDomImages() {
   });
 }
 
+function isSupportedSlipFile(file) {
+  if (!file) return false;
+  const lowerName = (file.name || "").toLowerCase();
+  const extMatch = ALLOWED_SLIP_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+  const mimeMatch = ALLOWED_SLIP_MIME_TYPES.includes((file.type || "").toLowerCase());
+  return extMatch || mimeMatch;
+}
+
+function isPdfSlipFile(file) {
+  if (!file) return false;
+  const lowerName = (file.name || "").toLowerCase();
+  return (file.type || "").toLowerCase() === "application/pdf" || lowerName.endsWith(".pdf");
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => resolve(e.target.result);
+    reader.onerror = () => reject(new Error("Failed to read the selected file."));
+    reader.readAsDataURL(file);
+  });
+}
+
 function compressImageToDataUrl(file, maxWidth = 800, quality = 0.65) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -97,18 +130,42 @@ function compressImageToDataUrl(file, maxWidth = 800, quality = 0.65) {
       img.onload = () => {
         const canvas = document.createElement("canvas");
         const scale = Math.min(1, maxWidth / img.width);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
-      img.onerror = reject;
+      img.onerror = () => reject(new Error("Invalid image file."));
       img.src = e.target.result;
     };
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error("Failed to load image file."));
     reader.readAsDataURL(file);
   });
+}
+
+async function prepareSlipPayload(file) {
+  if (!isSupportedSlipFile(file)) {
+    throw new Error("Only JPG, JPEG, PNG, and PDF files are allowed.");
+  }
+
+  if (isPdfSlipFile(file)) {
+    const dataUrl = await readFileAsDataUrl(file);
+    return {
+      dataUrl,
+      fileName: file.name,
+      mimeType: "application/pdf",
+      isPdf: true,
+    };
+  }
+
+  const compressedDataUrl = await compressImageToDataUrl(file);
+  return {
+    dataUrl: compressedDataUrl,
+    fileName: file.name,
+    mimeType: "image/jpeg",
+    isPdf: false,
+  };
 }
 
 function downloadTicketCard() {
@@ -401,6 +458,10 @@ async function render() {
 
   // STUDENT VIEW
   if (viewMode === "student") {
+    slipDataUrl = "";
+    slipFileName = "";
+    slipMimeType = "";
+
     mainContent.innerHTML = `
       <form id="reg-form" class="form-grid">
         <div class="field-group">
@@ -434,9 +495,16 @@ async function render() {
         </div>
 
         <div class="field-group field-full">
-          <label class="field-label">Bank Transfer Slip</label>
+          <label class="field-label">Bank Transfer Slip (JPG, JPEG, PNG, PDF)</label>
           <div class="upload-zone">
-            <input id="slip-input" type="file" accept="image/*" required class="file-input-control" />
+            <input
+              id="slip-input"
+              type="file"
+              accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+              required
+              class="file-input-control"
+            />
+            <div id="slip-meta" class="font-mono-code" style="font-size:12px;margin-top:6px;color:var(--text-secondary);"></div>
             <img id="slip-preview" class="slip-preview-img" />
           </div>
         </div>
@@ -451,11 +519,51 @@ async function render() {
 
     document.getElementById("slip-input").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      slipDataUrl = await compressImageToDataUrl(file);
       const preview = document.getElementById("slip-preview");
-      preview.src = slipDataUrl;
-      preview.style.display = "block";
+      const meta = document.getElementById("slip-meta");
+
+      slipDataUrl = "";
+      slipFileName = "";
+      slipMimeType = "";
+      msgBox.innerHTML = "";
+
+      if (!file) {
+        if (preview) {
+          preview.removeAttribute("src");
+          preview.style.display = "none";
+        }
+        if (meta) meta.textContent = "";
+        return;
+      }
+
+      try {
+        const prepared = await prepareSlipPayload(file);
+        slipDataUrl = prepared.dataUrl;
+        slipFileName = prepared.fileName;
+        slipMimeType = prepared.mimeType;
+
+        if (meta) {
+          meta.textContent = `Selected: ${slipFileName} (${prepared.isPdf ? "PDF" : "IMAGE"})`;
+        }
+
+        if (preview) {
+          if (prepared.isPdf) {
+            preview.removeAttribute("src");
+            preview.style.display = "none";
+          } else {
+            preview.src = slipDataUrl;
+            preview.style.display = "block";
+          }
+        }
+      } catch (err) {
+        e.target.value = "";
+        if (preview) {
+          preview.removeAttribute("src");
+          preview.style.display = "none";
+        }
+        if (meta) meta.textContent = "";
+        msgBox.innerHTML = `<div class="alert-err">${err.message || "Unsupported slip file format."}</div>`;
+      }
     });
 
     document.getElementById("reg-form").addEventListener("submit", async (e) => {
@@ -470,10 +578,12 @@ async function render() {
         phoneNo: fd.get("phoneNo"),
         personalMail: fd.get("personalMail"),
         slipUrl: slipDataUrl,
+        slipFileName,
+        slipMimeType,
       };
 
       if (!payload.slipUrl) {
-        msgBox.innerHTML = `<div class="alert-err">Please upload a bank transfer slip.</div>`;
+        msgBox.innerHTML = `<div class="alert-err">Please upload a valid bank transfer slip (JPG, JPEG, PNG, or PDF).</div>`;
         return;
       }
 
