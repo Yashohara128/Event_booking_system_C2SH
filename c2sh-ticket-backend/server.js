@@ -1,557 +1,623 @@
-import { Html5QrcodeScanner } from "html5-qrcode";
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import crypto from "crypto";
+import QRCode from "qrcode";
+import archiver from "archiver";
+import nodemailer from "nodemailer";
+import { v4 as uuidv4 } from "uuid";
+import admin from "firebase-admin";
 
-const API_BASE = "";
-const app = document.querySelector("#app");
+const app = express();
+const PORT = process.env.PORT || 3000;
 
-const urlParams = new URLSearchParams(window.location.search);
-let adminToken = sessionStorage.getItem("c2sh_admin_token") || "";
-let currentAdmin = JSON.parse(sessionStorage.getItem("c2sh_admin_user") || "null");
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 
-let viewMode = urlParams.get("admin") === "1"
-  ? (adminToken ? "admin_panel" : "admin_auth")
-  : "student"; // "student" | "admin_auth" | "admin_panel"
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || !ALLOWED_ORIGINS.length || ALLOWED_ORIGINS.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true,
+  })
+);
 
-let authSubTab = "login"; // "login" | "register"
-let adminTab = "scan"; // "scan" | "physical"
+app.use(express.json({ limit: "6mb" }));
+app.use(express.urlencoded({ extended: true, limit: "6mb" }));
 
-let generatedTicket = null;
-let qrImageData = "";
-let slipDataUrl = "";
-let scannerInstance = null;
-let lastScanned = { code: "", time: 0 };
-
-function compressImageToDataUrl(file, maxWidth = 800, quality = 0.65) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, maxWidth / img.width);
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", quality));
-      };
-      img.onerror = reject;
-      img.src = e.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-function downloadTicketCard() {
-  if (!generatedTicket || !qrImageData) return;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 840;
-  const ctx = canvas.getContext("2d");
-
-  ctx.fillStyle = "#060b14";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.strokeStyle = "#00f0ff";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(24, 24, 592, 792);
-
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(28, 28, 584, 784);
-
-  ctx.fillStyle = "#00f0ff";
-  ctx.font = "bold 24px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText("C²SH // HORIZON CAMPUS", 60, 78);
-
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "15px system-ui, sans-serif";
-  ctx.fillText(`Film Screening Pass • ${generatedTicket.ticketNumber}`, 60, 108);
-
-  const qrImg = new Image();
-  qrImg.onload = () => {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(180, 135, 280, 280);
-    ctx.drawImage(qrImg, 190, 145, 260, 260);
-
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "600 17px system-ui, sans-serif";
-    const lines = [
-      `Student Name : ${generatedTicket.studentName}`,
-      `Student ID   : ${generatedTicket.studentId}`,
-      `Faculty      : ${generatedTicket.faculty}`,
-      `Student Mail : ${generatedTicket.studentMail}`,
-      `Phone No     : ${generatedTicket.phoneNo}`,
-      `Personal Mail: ${generatedTicket.personalMail}`,
-    ];
-
-    let y = 468;
-    for (const line of lines) {
-      ctx.fillText(line, 60, y);
-      y += 42;
+let db = null;
+try {
+  if (!admin.apps.length) {
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+      db = admin.firestore();
+    } else if (
+      process.env.FIREBASE_PROJECT_ID &&
+      process.env.FIREBASE_CLIENT_EMAIL &&
+      process.env.FIREBASE_PRIVATE_KEY
+    ) {
+      admin.initializeApp({
+        credential: admin.credential.cert({
+          projectId: process.env.FIREBASE_PROJECT_ID,
+          clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        }),
+      });
+      db = admin.firestore();
     }
-
-    ctx.fillStyle = "#10b981";
-    ctx.font = "bold 14px ui-monospace, monospace";
-    ctx.fillText("VERIFIED BY C²SH SECURITY GATE SYSTEM", 60, 765);
-
-    const a = document.createElement("a");
-    a.download = `C2SH-${generatedTicket.studentId}-${generatedTicket.ticketNumber}.png`;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
-  };
-  qrImg.src = qrImageData;
-}
-
-async function cleanupScanner() {
-  if (scannerInstance) {
-    try {
-      await scannerInstance.clear();
-    } catch {}
-    scannerInstance = null;
+  } else {
+    db = admin.firestore();
   }
+} catch (err) {
+  console.error("Firebase init warning:", err.message);
+  db = null;
 }
 
-function initScanner() {
-  const readerEl = document.getElementById("qr-reader");
-  const resultEl = document.getElementById("scan-result");
-  if (!readerEl || !resultEl) return;
+const memoryTickets = new Map();
+const memoryPhysical = new Map();
+const memoryAdmins = new Map();
+const memoryResetCodes = new Map();
 
-  scannerInstance = new Html5QrcodeScanner(
-    "qr-reader",
-    { fps: 10, qrbox: { width: 250, height: 250 } },
-    false
-  );
+const ALLOWED_ADMIN_EMAILS = (process.env.ALLOWED_ADMIN_EMAILS || "")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
 
-  scannerInstance.render(async (decodedText) => {
-    const now = Date.now();
-    if (lastScanned.code === decodedText && now - lastScanned.time < 2500) {
-      return;
-    }
-    lastScanned = { code: decodedText, time: now };
-    await verifyCode(decodedText);
-  }, () => {});
+const TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || "c2sh-super-secret-key-2026";
+
+const mailer =
+  process.env.SMTP_USER && process.env.SMTP_PASS
+    ? nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+        },
+      })
+    : null;
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${hash}`;
 }
 
-async function verifyCode(code) {
-  const resultEl = document.getElementById("scan-result");
-  if (!code || !code.trim() || !resultEl) return;
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(":")) return false;
+  const [salt, originalHash] = storedHash.split(":");
+  const derived = crypto.scryptSync(password, salt, 64);
+  const original = Buffer.from(originalHash, "hex");
+  if (derived.length !== original.length) return false;
+  return crypto.timingSafeEqual(derived, original);
+}
 
-  resultEl.innerHTML = `<p style="color:#38bdf8;">Verifying ticket with system...</p>`;
+function signToken(payload) {
+  const data = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", TOKEN_SECRET)
+    .update(data)
+    .digest("base64url");
+  return `${data}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (!token || typeof token !== "string" || !token.includes(".")) return null;
+  const [data, sig] = token.split(".");
+  const expectedSig = crypto
+    .createHmac("sha256", TOKEN_SECRET)
+    .update(data)
+    .digest("base64url");
+  if (sig !== expectedSig) return null;
   try {
-    const res = await fetch(`${API_BASE}/api/tickets/scan`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-admin-token": adminToken,
-      },
-      body: JSON.stringify({ ticketCode: code.trim() }),
-    });
-    const data = await res.json();
-    const ok = data.status === "VERIFIED";
-    const t = data.ticket;
-
-    resultEl.innerHTML = `
-      <div style="padding:18px;border-radius:12px;border:1.5px solid ${ok ? "#10b981" : "#ef4444"};background:${ok ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)"};text-align:left;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h3 style="margin:0;color:${ok ? "#34d399" : "#f87171"};">${ok ? "AUTO VERIFIED — ENTRY ALLOWED" : "BLOCKED — " + data.status}</h3>
-          <span style="font-size:12px;padding:3px 8px;border-radius:999px;background:#0f172a;border:1px solid #334155;color:#cbd5e1;">${t ? t.ticketNumber : "N/A"}</span>
-        </div>
-        <p style="margin:0 0 12px 0;color:#e2e8f0;">${data.message}</p>
-        ${
-          t
-            ? `
-          <div style="display:grid;gap:6px;font-size:14px;color:#cbd5e1;background:#0b1220;padding:12px;border-radius:8px;border:1px solid #1e293b;">
-            <div><strong style="color:#94a3b8;">Student Name:</strong> ${t.studentName}</div>
-            <div><strong style="color:#94a3b8;">Student ID:</strong> ${t.studentId}</div>
-            <div><strong style="color:#94a3b8;">Faculty:</strong> ${t.faculty}</div>
-            <div><strong style="color:#94a3b8;">Student Mail:</strong> ${t.studentMail}</div>
-            <div><strong style="color:#94a3b8;">Phone No:</strong> ${t.phoneNo}</div>
-            <div><strong style="color:#94a3b8;">Personal Mail:</strong> ${t.personalMail}</div>
-            <div><strong style="color:#94a3b8;">Ticket Type:</strong> ${t.type}</div>
-          </div>
-        `
-            : ""
-        }
-      </div>
-    `;
+    return JSON.parse(Buffer.from(data, "base64url").toString("utf8"));
   } catch {
-    resultEl.innerHTML = `<p style="color:#f87171;">Unable to connect to the backend server.</p>`;
+    return null;
   }
 }
 
-async function render() {
-  await cleanupScanner();
+function requireAdmin(req, res, next) {
+  const token = req.headers["x-admin-token"];
+  const decoded = verifyToken(token);
+  if (!decoded || decoded.role !== "admin") {
+    return res.status(401).json({ error: "Unauthorized admin access." });
+  }
+  req.admin = decoded;
+  return next();
+}
 
-  const inputStyle =
-    "padding:12px 14px;border-radius:8px;border:1px solid #263349;background:#090f1d;color:#f8fafc;font-size:14px;outline:none;";
-  const primaryBtn =
-    "padding:12px 18px;border-radius:8px;border:none;background:linear-gradient(135deg,#06b6d4,#10b981);color:#041019;font-weight:700;font-size:14px;cursor:pointer;letter-spacing:0.3px;";
+function isEmailAllowed(email) {
+  const normalized = (email || "").trim().toLowerCase();
+  if (!normalized || !ALLOWED_ADMIN_EMAILS.length) return false;
+  return ALLOWED_ADMIN_EMAILS.includes(normalized);
+}
 
-  app.innerHTML = `
-    <div style="min-height:100vh;background:radial-gradient(circle at top,#0f1f38 0%,#060a12 65%);color:#f1f5f9;font-family:Inter,system-ui,-apple-system,sans-serif;padding:28px 14px;">
-      <div style="max-width:640px;margin:0 auto;background:rgba(15,23,42,0.92);border:1px solid rgba(56,189,248,0.22);padding:28px;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,0.55);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #1e293b;padding-bottom:16px;margin-bottom:22px;">
-          <div>
-            <div style="font-size:11px;font-weight:700;letter-spacing:1.4px;color:#22d3ee;text-transform:uppercase;">C²SH • Horizon Campus</div>
-            <h1 style="font-size:21px;margin:4px 0 0 0;font-weight:700;">Film Screening Pass Portal</h1>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span style="font-size:11px;padding:5px 10px;border-radius:999px;background:rgba(34,211,238,0.1);border:1px solid rgba(34,211,238,0.35);color:#67e8f9;font-weight:600;">
-              ${viewMode === "student" ? "STUDENT PASS" : "ADMIN CONSOLE"}
-            </span>
-            ${
-              viewMode === "admin_panel" && adminToken
-                ? `<button id="logout-btn" type="button" style="font-size:11px;padding:5px 10px;border-radius:8px;border:1px solid #ef4444;background:rgba(239,68,68,0.12);color:#fca5a5;cursor:pointer;">Logout</button>`
-                : ""
-            }
-          </div>
-        </div>
+async function getAdminByEmail(email) {
+  const normalized = (email || "").trim().toLowerCase();
+  if (!normalized) return null;
+  if (db) {
+    const snap = await db.collection("admins").doc(normalized).get();
+    return snap.exists ? snap.data() : null;
+  }
+  return memoryAdmins.get(normalized) || null;
+}
 
-        <div id="msg-box"></div>
-        <div id="main-content"></div>
+async function saveAdmin(adminRecord) {
+  const normalized = adminRecord.email.toLowerCase();
+  if (db) {
+    await db.collection("admins").doc(normalized).set(adminRecord);
+  } else {
+    memoryAdmins.set(normalized, adminRecord);
+  }
+}
 
-        <div style="margin-top:26px;padding-top:14px;border-top:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#64748b;">
-          <span>Community of Cybersecurity — Horizon Campus</span>
-          ${
-            viewMode === "student"
-              ? `<button id="open-admin-btn" type="button" style="background:none;border:none;color:#64748b;cursor:pointer;text-decoration:underline;font-size:12px;">Admin Team Portal</button>`
-              : `<button id="back-student-btn" type="button" style="background:none;border:none;color:#38bdf8;cursor:pointer;text-decoration:underline;font-size:12px;">← Back to Student Form</button>`
-          }
-        </div>
-      </div>
-    </div>
-  `;
+function validateSlip(slipUrl, slipMimeType) {
+  if (!slipUrl || typeof slipUrl !== "string") {
+    return { ok: false, error: "Bank transfer slip is required." };
+  }
 
-  const msgBox = document.getElementById("msg-box");
-  const mainContent = document.getElementById("main-content");
+  const isJpeg = slipUrl.startsWith("data:image/jpeg;") || slipUrl.startsWith("data:image/jpg;");
+  const isPng = slipUrl.startsWith("data:image/png;");
+  const isPdf =
+    slipUrl.startsWith("data:application/pdf;") || slipMimeType === "application/pdf";
 
-  document.getElementById("open-admin-btn")?.addEventListener("click", () => {
-    viewMode = adminToken ? "admin_panel" : "admin_auth";
-    render();
+  if (!isJpeg && !isPng && !isPdf) {
+    return {
+      ok: false,
+      error: "Only JPG, JPEG, PNG, and PDF slips are accepted.",
+    };
+  }
+
+  const approxBytes = Buffer.byteLength(slipUrl, "utf8");
+  if (approxBytes > 900 * 1024) {
+    return {
+      ok: false,
+      error: "Slip file is too large. Please upload a file under 850 KB.",
+    };
+  }
+
+  return {
+    ok: true,
+    detectedMime: isPdf ? "application/pdf" : isPng ? "image/png" : "image/jpeg",
+  };
+}
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    ok: true,
+    service: "c2sh-ticket-backend",
+    firestoreConnected: Boolean(db),
+    mailerConfigured: Boolean(mailer),
+    allowedAdminCount: ALLOWED_ADMIN_EMAILS.length,
   });
+});
 
-  document.getElementById("back-student-btn")?.addEventListener("click", () => {
-    viewMode = "student";
-    render();
-  });
+app.post("/api/admin/register", async (req, res) => {
+  try {
+    const name = (req.body?.name || "").trim();
+    const email = (req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password || "";
 
-  document.getElementById("logout-btn")?.addEventListener("click", () => {
-    adminToken = "";
-    currentAdmin = null;
-    sessionStorage.removeItem("c2sh_admin_token");
-    sessionStorage.removeItem("c2sh_admin_user");
-    viewMode = "admin_auth";
-    render();
-  });
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: "Name, email, and password are required." });
+    }
 
-  // STUDENT VIEW
-  if (viewMode === "student") {
-    mainContent.innerHTML = `
-      <form id="reg-form" style="display:flex;flex-direction:column;gap:12px;">
-        <input name="studentName" placeholder="Student Name" required style="${inputStyle}" />
-        <input name="faculty" placeholder="Faculty (e.g., Faculty of Computing)" required style="${inputStyle}" />
-        <input name="studentId" placeholder="Student ID (e.g., HC/IT/24/001)" required style="${inputStyle}" />
-        <input type="email" name="studentMail" placeholder="Student Mail (e.g., id@horizoncampus.edu.lk)" required style="${inputStyle}" />
-        <input name="phoneNo" placeholder="Phone No (e.g., 0771234567)" required style="${inputStyle}" />
-        <input type="email" name="personalMail" placeholder="Personal Mail (e.g., name@gmail.com)" required style="${inputStyle}" />
+    if (password.length < 6) {
+      return res.status(400).json({ error: "Password must be at least 6 characters." });
+    }
 
-        <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#cbd5e1;background:#090f1d;padding:12px 14px;border-radius:8px;border:1px dashed #334155;">
-          <span>Upload Bank Transfer Slip</span>
-          <input id="slip-input" type="file" accept="image/*" required style="color:#94a3b8;font-size:13px;" />
-        </label>
-        <img id="slip-preview" style="display:none;max-height:160px;border-radius:8px;object-fit:contain;border:1px solid #1e293b;" />
+    if (!isEmailAllowed(email)) {
+      return res.status(403).json({
+        error: "This email is not on the C²SH authorized admin allowlist.",
+      });
+    }
 
-        <button id="reg-submit" type="submit" style="${primaryBtn};margin-top:4px;">Generate Entry QR Pass</button>
-      </form>
-      <div id="ticket-output"></div>
-    `;
+    const existing = await getAdminByEmail(email);
+    if (existing) {
+      return res.status(409).json({
+        error: "An account already exists for this email. Please log in instead.",
+      });
+    }
 
-    document.getElementById("slip-input").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      slipDataUrl = await compressImageToDataUrl(file);
-      const preview = document.getElementById("slip-preview");
-      preview.src = slipDataUrl;
-      preview.style.display = "block";
+    const record = {
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      role: "admin",
+      createdAt: new Date().toISOString(),
+    };
+
+    await saveAdmin(record);
+
+    return res.status(201).json({
+      message: "Admin account created successfully. You can now log in.",
+      admin: { name: record.name, email: record.email, role: record.role },
+    });
+  } catch (err) {
+    console.error("Admin register error:", err);
+    return res.status(500).json({ error: "Failed to register admin account." });
+  }
+});
+
+app.post("/api/admin/login", async (req, res) => {
+  try {
+    const email = (req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password || "";
+
+    if (!email || !password) {
+      return res.status(400).json({ error: "Email and password are required." });
+    }
+
+    if (!isEmailAllowed(email)) {
+      return res.status(403).json({
+        error: "This email is not authorized for admin access.",
+      });
+    }
+
+    const adminRecord = await getAdminByEmail(email);
+    if (!adminRecord) {
+      return res.status(404).json({
+        error: "No admin account found for this email. Please register first.",
+      });
+    }
+
+    if (!verifyPassword(password, adminRecord.passwordHash)) {
+      return res.status(401).json({ error: "Incorrect password." });
+    }
+
+    const adminUser = {
+      name: adminRecord.name,
+      email: adminRecord.email,
+      role: "admin",
+    };
+
+    const token = signToken(adminUser);
+    return res.json({
+      token,
+      admin: adminUser,
+    });
+  } catch (err) {
+    console.error("Admin login error:", err);
+    return res.status(500).json({ error: "Failed to log in." });
+  }
+});
+
+app.post("/api/admin/forgot-password", async (req, res) => {
+  try {
+    const email = (req.body?.email || "").trim().toLowerCase();
+    const privateEmail = (req.body?.privateEmail || "").trim().toLowerCase();
+
+    if (!email || !privateEmail) {
+      return res.status(400).json({
+        error: "Admin email and personal/private email are required.",
+      });
+    }
+
+    if (!isEmailAllowed(email)) {
+      return res.status(403).json({ error: "This admin email is not allowlisted." });
+    }
+
+    const adminRecord = await getAdminByEmail(email);
+    if (!adminRecord) {
+      return res.status(404).json({ error: "Admin account not found." });
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const expiresAt = Date.now() + 10 * 60 * 1000;
+
+    const resetPayload = {
+      adminEmail: email,
+      privateEmail,
+      code,
+      expiresAt,
+      used: false,
+    };
+
+    if (db) {
+      await db.collection("password_resets").doc(email).set(resetPayload);
+    } else {
+      memoryResetCodes.set(email, resetPayload);
+    }
+
+    if (mailer) {
+      await mailer.sendMail({
+        from: `"C²SH Ticket System" <${process.env.SMTP_USER}>`,
+        to: privateEmail,
+        subject: "C²SH Admin Password Reset Code",
+        text: `Your C²SH Admin password reset code is: ${code}\nThis code expires in 10 minutes.`,
+        html: `<p>Your <strong>C²SH Admin</strong> password reset code is:</p><h2 style="letter-spacing:4px;">${code}</h2><p>This code expires in 10 minutes.</p>`,
+      });
+    } else {
+      console.log(`[DEV RESET CODE] Admin: ${email} -> Personal Mail: ${privateEmail} | Code: ${code}`);
+    }
+
+    return res.json({
+      message: "Reset code sent to your personal email.",
+    });
+  } catch (err) {
+    console.error("Forgot password error:", err);
+    return res.status(500).json({ error: "Failed to send reset code." });
+  }
+});
+
+app.post("/api/admin/reset-password", async (req, res) => {
+  try {
+    const email = (req.body?.email || "").trim().toLowerCase();
+    const code = (req.body?.code || "").trim();
+    const newPassword = req.body?.newPassword || "";
+
+    if (!email || !code || !newPassword) {
+      return res.status(400).json({
+        error: "Admin email, reset code, and new password are required.",
+      });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: "New password must be at least 6 characters." });
+    }
+
+    const resetDoc = db
+      ? (await db.collection("password_resets").doc(email).get()).data()
+      : memoryResetCodes.get(email);
+
+    if (!resetDoc || resetDoc.used) {
+      return res.status(400).json({ error: "Invalid or already used reset code." });
+    }
+
+    if (Date.now() > resetDoc.expiresAt) {
+      return res.status(400).json({ error: "Reset code has expired. Request a new code." });
+    }
+
+    if (resetDoc.code !== code) {
+      return res.status(400).json({ error: "Incorrect reset code." });
+    }
+
+    const adminRecord = await getAdminByEmail(email);
+    if (!adminRecord) {
+      return res.status(404).json({ error: "Admin account not found." });
+    }
+
+    adminRecord.passwordHash = hashPassword(newPassword);
+    adminRecord.updatedAt = new Date().toISOString();
+    await saveAdmin(adminRecord);
+
+    const markedUsed = { ...resetDoc, used: true };
+    if (db) {
+      await db.collection("password_resets").doc(email).set(markedUsed);
+    } else {
+      memoryResetCodes.set(email, markedUsed);
+    }
+
+    return res.json({
+      message: "Password reset successful. Please log in with your new password.",
+    });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    return res.status(500).json({ error: "Failed to reset password." });
+  }
+});
+
+app.post("/api/tickets/register", async (req, res) => {
+  try {
+    const {
+      studentName,
+      faculty,
+      studentId,
+      studentMail,
+      phoneNo,
+      personalMail,
+      slipUrl,
+      slipFileName,
+      slipMimeType,
+    } = req.body || {};
+
+    if (
+      !studentName?.trim() ||
+      !faculty?.trim() ||
+      !studentId?.trim() ||
+      !studentMail?.trim() ||
+      !phoneNo?.trim() ||
+      !personalMail?.trim()
+    ) {
+      return res.status(400).json({ error: "All student fields are required." });
+    }
+
+    const slipCheck = validateSlip(slipUrl, slipMimeType);
+    if (!slipCheck.ok) {
+      return res.status(400).json({ error: slipCheck.error });
+    }
+
+    const ticketNumber = `TKT-${uuidv4().slice(0, 8).toUpperCase()}`;
+    const ticket = {
+      ticketNumber,
+      type: "student",
+      studentName: studentName.trim(),
+      faculty: faculty.trim(),
+      studentId: studentId.trim(),
+      studentMail: studentMail.trim().toLowerCase(),
+      phoneNo: phoneNo.trim(),
+      personalMail: personalMail.trim().toLowerCase(),
+      slipUrl,
+      slipFileName: slipFileName || "bank-slip",
+      slipMimeType: slipCheck.detectedMime,
+      status: "ISSUED",
+      used: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (db) {
+      await db.collection("tickets").doc(ticketNumber).set(ticket);
+    } else {
+      memoryTickets.set(ticketNumber, ticket);
+    }
+
+    const qrImage = await QRCode.toDataURL(ticketNumber, {
+      width: 300,
+      margin: 2,
     });
 
-    document.getElementById("reg-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      msgBox.innerHTML = "";
-      const fd = new FormData(e.target);
-      const payload = {
-        studentName: fd.get("studentName"),
-        faculty: fd.get("faculty"),
-        studentId: fd.get("studentId"),
-        studentMail: fd.get("studentMail"),
-        phoneNo: fd.get("phoneNo"),
-        personalMail: fd.get("personalMail"),
-        slipUrl: slipDataUrl,
-      };
+    const { slipUrl: _omittedSlip, ...safeTicket } = ticket;
+    return res.status(201).json({
+      ticket: safeTicket,
+      qrImage,
+    });
+  } catch (err) {
+    console.error("Register error:", err);
+    return res.status(500).json({ error: "Failed to generate pass." });
+  }
+});
 
-      if (!payload.slipUrl) {
-        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Please upload a bank transfer slip image.</div>`;
-        return;
-      }
+app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
+  try {
+    const code = (req.body?.ticketCode || "").trim().toUpperCase();
+    if (!code) {
+      return res.status(400).json({ status: "INVALID", error: "Ticket code is required." });
+    }
 
-      const submitBtn = document.getElementById("reg-submit");
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Generating Secure QR Pass...";
+    let ticket = null;
+    let docRef = null;
 
-      try {
-        const res = await fetch(`${API_BASE}/api/tickets/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+    if (db) {
+      docRef = db.collection("tickets").doc(code);
+      const snap = await docRef.get();
+      if (snap.exists) ticket = snap.data();
+    } else {
+      ticket = memoryTickets.get(code) || null;
+    }
+
+    if (!ticket) {
+      const phys = db
+        ? (await db.collection("physical_tickets").doc(code).get()).data()
+        : memoryPhysical.get(code);
+
+      if (!phys) {
+        return res.status(404).json({
+          status: "NOT_FOUND",
+          message: "Ticket code does not exist in system records.",
         });
-        const data = await res.json();
-        if (!res.ok) {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${data.error}</div>`;
-        } else {
-          generatedTicket = data.ticket;
-          qrImageData = data.qrImage;
-
-          document.getElementById("ticket-output").innerHTML = `
-            <div style="margin-top:24px;padding:22px;border-radius:12px;background:#090f1d;border:1px solid rgba(16,185,129,0.4);text-align:center;">
-              <div style="font-size:12px;color:#34d399;font-weight:700;letter-spacing:1px;">PASS ISSUED • ${generatedTicket.ticketNumber}</div>
-              <img src="${qrImageData}" alt="QR Code" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:10px;margin:14px auto;display:block;" />
-              <div style="text-align:left;font-size:13.5px;line-height:1.75;color:#cbd5e1;background:#0f172a;padding:14px;border-radius:10px;border:1px solid #1e293b;">
-                <div><strong style="color:#94a3b8;">Name:</strong> ${generatedTicket.studentName}</div>
-                <div><strong style="color:#94a3b8;">Faculty:</strong> ${generatedTicket.faculty}</div>
-                <div><strong style="color:#94a3b8;">Student ID:</strong> ${generatedTicket.studentId}</div>
-                <div><strong style="color:#94a3b8;">Student Mail:</strong> ${generatedTicket.studentMail}</div>
-                <div><strong style="color:#94a3b8;">Phone No:</strong> ${generatedTicket.phoneNo}</div>
-                <div><strong style="color:#94a3b8;">Personal Mail:</strong> ${generatedTicket.personalMail}</div>
-              </div>
-              <button id="download-btn" type="button" style="${primaryBtn};margin-top:16px;width:100%;">Download QR Ticket Card (PNG)</button>
-            </div>
-          `;
-          document.getElementById("download-btn").onclick = downloadTicketCard;
-        }
-      } catch {
-        msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Unable to connect to the backend server.</div>`;
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Generate Entry QR Pass";
       }
-    });
-  }
 
-  // ADMIN LOGIN & ACCOUNT REGISTRATION
-  else if (viewMode === "admin_auth") {
-    mainContent.innerHTML = `
-      <div style="display:flex;gap:8px;margin-bottom:18px;">
-        <button id="auth-tab-login" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${authSubTab === "login" ? "#22d3ee" : "#263349"};background:${authSubTab === "login" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Admin Login</button>
-        <button id="auth-tab-register" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${authSubTab === "register" ? "#22d3ee" : "#263349"};background:${authSubTab === "register" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Create Admin Account</button>
-      </div>
-      <div id="auth-form-box"></div>
-    `;
+      if (phys.used) {
+        return res.status(409).json({
+          status: "ALREADY_USED",
+          message: "This physical ticket QR has already been scanned.",
+          ticket: {
+            ticketNumber: phys.ticketNumber,
+            studentName: "Physical Pass Holder",
+            studentId: "PHYSICAL",
+            faculty: "C²SH Gate Pass",
+            type: "physical",
+          },
+        });
+      }
 
-    document.getElementById("auth-tab-login").onclick = () => {
-      authSubTab = "login";
-      render();
-    };
-    document.getElementById("auth-tab-register").onclick = () => {
-      authSubTab = "register";
-      render();
-    };
+      const updatedPhys = { ...phys, used: true, usedAt: new Date().toISOString() };
+      if (db) {
+        await db.collection("physical_tickets").doc(code).set(updatedPhys);
+      } else {
+        memoryPhysical.set(code, updatedPhys);
+      }
 
-    const formBox = document.getElementById("auth-form-box");
-
-    if (authSubTab === "login") {
-      formBox.innerHTML = `
-        <form id="admin-login-form" style="display:flex;flex-direction:column;gap:12px;">
-          <input name="email" type="email" placeholder="Admin Email" required style="${inputStyle}" />
-          <input name="password" type="password" placeholder="Password" required style="${inputStyle}" />
-          <button type="submit" style="${primaryBtn}">Login to Admin Console</button>
-        </form>
-      `;
-
-      document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        msgBox.innerHTML = "";
-        const fd = new FormData(e.target);
-        try {
-          const res = await fetch(`${API_BASE}/api/admin/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: fd.get("email"),
-              password: fd.get("password"),
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${data.error}</div>`;
-            return;
-          }
-          adminToken = data.token;
-          currentAdmin = data.admin;
-          sessionStorage.setItem("c2sh_admin_token", adminToken);
-          sessionStorage.setItem("c2sh_admin_user", JSON.stringify(currentAdmin));
-          viewMode = "admin_panel";
-          render();
-        } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Unable to connect to the server while logging in.</div>`;
-        }
-      });
-    } else {
-      formBox.innerHTML = `
-        <form id="admin-reg-form" style="display:flex;flex-direction:column;gap:12px;">
-          <input name="name" placeholder="Full Name (e.g., Yasho Ganewaththa)" required style="${inputStyle}" />
-          <input name="email" type="email" placeholder="Admin Email" required style="${inputStyle}" />
-          <input name="password" type="password" placeholder="Create Password (min 6 chars)" minlength="6" required style="${inputStyle}" />
-          <input name="inviteCode" placeholder="C²SH Club Invite Code (e.g., C2SH-CLUB-2026)" required style="${inputStyle}" />
-          <button type="submit" style="${primaryBtn}">Register Admin Account</button>
-        </form>
-      `;
-
-      document.getElementById("admin-reg-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        msgBox.innerHTML = "";
-        const fd = new FormData(e.target);
-        try {
-          const res = await fetch(`${API_BASE}/api/admin/register`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: fd.get("name"),
-              email: fd.get("email"),
-              password: fd.get("password"),
-              inviteCode: fd.get("inviteCode"),
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${data.error}</div>`;
-            return;
-          }
-          adminToken = data.token;
-          currentAdmin = data.admin;
-          sessionStorage.setItem("c2sh_admin_token", adminToken);
-          sessionStorage.setItem("c2sh_admin_user", JSON.stringify(currentAdmin));
-          viewMode = "admin_panel";
-          render();
-        } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Unable to connect to the server while creating account.</div>`;
-        }
+      return res.json({
+        status: "VERIFIED",
+        message: "Physical QR pass verified and locked for entry.",
+        ticket: {
+          ticketNumber: phys.ticketNumber,
+          studentName: "Physical Pass Holder",
+          studentId: "PHYSICAL",
+          faculty: "C²SH Gate Pass",
+          type: "physical",
+        },
       });
     }
+
+    if (ticket.used) {
+      return res.status(409).json({
+        status: "ALREADY_USED",
+        message: "This ticket QR has already been used.",
+        ticket,
+      });
+    }
+
+    const updatedTicket = {
+      ...ticket,
+      used: true,
+      status: "VERIFIED",
+      verifiedAt: new Date().toISOString(),
+    };
+
+    if (db && docRef) {
+      await docRef.set(updatedTicket);
+    } else {
+      memoryTickets.set(code, updatedTicket);
+    }
+
+    return res.json({
+      status: "VERIFIED",
+      message: "Ticket verified and locked successfully.",
+      ticket: updatedTicket,
+    });
+  } catch (err) {
+    console.error("Scan error:", err);
+    return res.status(500).json({ status: "ERROR", error: "Failed to verify ticket." });
   }
+});
 
-  // ADMIN ONLY PANEL
-  else if (viewMode === "admin_panel") {
-    mainContent.innerHTML = `
-      <div style="font-size:12px;color:#94a3b8;margin-bottom:14px;padding:10px 12px;border-radius:8px;background:#090f1d;border:1px solid #1e293b;">
-        Logged in as: <strong style="color:#34d399;">${currentAdmin?.name || "C²SH Admin"}</strong> (${currentAdmin?.email || ""})
-      </div>
-      <div style="display:flex;gap:8px;margin-bottom:20px;">
-        <button id="atab-scan" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${adminTab === "scan" ? "#22d3ee" : "#263349"};background:${adminTab === "scan" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Entrance Scanner</button>
-        <button id="atab-phys" type="button" style="flex:1;padding:10px;border-radius:8px;border:1px solid ${adminTab === "physical" ? "#22d3ee" : "#263349"};background:${adminTab === "physical" ? "rgba(6,182,212,0.18)" : "#090f1d"};color:#fff;font-weight:600;cursor:pointer;">Physical QR Bulk</button>
-      </div>
-      <div id="admin-subcontent"></div>
-    `;
+app.post("/api/tickets/physical-bulk", requireAdmin, async (req, res) => {
+  try {
+    const count = Number(req.body?.count);
+    if (!Number.isInteger(count) || count < 1 || count > 1000) {
+      return res.status(400).json({ error: "Count must be between 1 and 1000." });
+    }
 
-    document.getElementById("atab-scan").onclick = () => {
-      adminTab = "scan";
-      render();
-    };
-    document.getElementById("atab-phys").onclick = () => {
-      adminTab = "physical";
-      render();
-    };
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="c2sh-physical-qr-${count}.zip"`);
 
-    const sub = document.getElementById("admin-subcontent");
+    const archive = archiver("zip", { zlib: { level: 9 } });
+    archive.on("error", (err) => {
+      throw err;
+    });
+    archive.pipe(res);
 
-    if (adminTab === "scan") {
-      sub.innerHTML = `
-        <div style="margin-bottom:14px;padding:12px;border-radius:10px;background:#090f1d;border:1px solid #1e293b;">
-          <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Upload a QR Image File to Scan</div>
-          <input id="qr-file-input" type="file" accept="image/*" style="color:#cbd5e1;font-size:13px;" />
-        </div>
-
-        <div style="margin-bottom:16px;padding:12px;border-radius:10px;background:#090f1d;border:1px solid #1e293b;">
-          <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">Manual Ticket Code Lookup</div>
-          <div style="display:flex;gap:8px;">
-            <input id="manual-code-input" placeholder="Paste TKT-... code here" style="${inputStyle};flex:1;" />
-            <button id="manual-verify-btn" type="button" style="${primaryBtn}">Verify</button>
-          </div>
-        </div>
-
-        <div id="qr-reader" style="margin-bottom:16px;"></div>
-        <div id="scan-result"></div>
-      `;
-
-      document.getElementById("manual-verify-btn").onclick = () => {
-        verifyCode(document.getElementById("manual-code-input").value);
+    for (let i = 1; i <= count; i++) {
+      const code = `PHYS-${uuidv4().slice(0, 8).toUpperCase()}`;
+      const record = {
+        ticketNumber: code,
+        type: "physical",
+        used: false,
+        createdAt: new Date().toISOString(),
       };
 
-      document.getElementById("qr-file-input").addEventListener("change", async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const { Html5Qrcode } = await import("html5-qrcode");
-        const tempScanner = new Html5Qrcode("qr-reader");
-        try {
-          const decodedText = await tempScanner.scanFile(file, true);
-          await verifyCode(decodedText);
-        } catch {
-          document.getElementById("scan-result").innerHTML = `<p style="color:#f87171;">Could not read a QR code from this image.</p>`;
-        } finally {
-          tempScanner.clear().catch(() => {});
-        }
-      });
+      if (db) {
+        await db.collection("physical_tickets").doc(code).set(record);
+      } else {
+        memoryPhysical.set(code, record);
+      }
 
-      initScanner();
-    } else {
-      sub.innerHTML = `
-        <form id="phys-form" style="display:flex;flex-direction:column;gap:12px;">
-          <label style="font-size:13px;color:#cbd5e1;">
-            How many Physical Ticket QRs should be generated?
-            <input id="phys-count" type="number" min="1" max="1000" value="25" required style="${inputStyle};margin-top:8px;width:100%;box-sizing:border-box;" />
-          </label>
-          <button id="phys-btn" type="submit" style="${primaryBtn}">Generate & Download ZIP</button>
-        </form>
-      `;
+      const pngBuffer = await QRCode.toBuffer(code, { width: 300, margin: 2 });
+      archive.append(pngBuffer, { name: `${String(i).padStart(3, "0")}-${code}.png` });
+    }
 
-      document.getElementById("phys-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        msgBox.innerHTML = "";
-        const count = Number(document.getElementById("phys-count").value);
-        const btn = document.getElementById("phys-btn");
-        btn.disabled = true;
-        btn.textContent = "Generating ZIP...";
-
-        try {
-          const res = await fetch(`${API_BASE}/api/tickets/physical-bulk`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-admin-token": adminToken,
-            },
-            body: JSON.stringify({ count }),
-          });
-          if (!res.ok) {
-            const err = await res.json();
-            msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">${err.error}</div>`;
-            return;
-          }
-          const blob = await res.blob();
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `c2sh-physical-qr-${count}.zip`;
-          a.click();
-          window.URL.revokeObjectURL(url);
-        } catch {
-          msgBox.innerHTML = `<div style="padding:12px;border-radius:8px;background:rgba(239,68,68,0.15);border:1px solid #ef4444;color:#fecaca;margin-bottom:14px;">Failed to download the ZIP file.</div>`;
-        } finally {
-          btn.disabled = false;
-          btn.textContent = "Generate & Download ZIP";
-        }
-      });
+    await archive.finalize();
+  } catch (err) {
+    console.error("Physical bulk error:", err);
+    if (!res.headersSent) {
+      return res.status(500).json({ error: "Failed to generate ZIP archive." });
     }
   }
+});
+
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`C²SH backend running on http://localhost:${PORT}`);
+  });
 }
 
-render();
+export default app;
