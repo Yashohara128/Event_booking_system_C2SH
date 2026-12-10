@@ -297,13 +297,14 @@ app.post("/api/admin/login", async (req, res) => {
 app.post("/api/admin/forgot-password", async (req, res) => {
   try {
     const email = (req.body?.email || "").trim().toLowerCase();
-    const privateEmail = (req.body?.privateEmail || "").trim().toLowerCase();
+// privateEmail නැත්නම්, ඒ email එකටම OTP එක යවනවා
+const privateEmail = (req.body?.privateEmail || email).trim().toLowerCase();
 
-    if (!email || !privateEmail) {
-      return res.status(400).json({
-        error: "Admin email and destination email are required.",
-      });
-    }
+if (!email) {
+  return res.status(400).json({
+    error: "Admin email is required.",
+  });
+}
 
     if (!isValidEmail(privateEmail)) {
       return res.status(400).json({
