@@ -9,7 +9,7 @@ const app = document.querySelector("#app");
 const LOGO_CANDIDATES = [logoUrl];
 const CAMPUS_CANDIDATES = [campusUrl];
 
-let themeMode = localStorage.getItem("c2sh_theme_mode") || "dark"; // "dark" | "light"
+let themeMode = localStorage.getItem("c2sh_theme_mode") || "dark";
 applyTheme(themeMode);
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -21,12 +21,13 @@ let viewMode =
     ? adminToken
       ? "admin_panel"
       : "admin_auth"
-    : "student"; // "student" | "admin_auth" | "admin_panel"
+    : "student";
 
-let authSubTab = "register"; // "login" | "register" | "reset"
-let resetStep = "request"; // "request" | "verify"
+let authSubTab = "register";
+let resetStep = "request";
 let resetAdminEmail = "";
-let adminTab = "scan"; // "scan" | "physical"
+let resetPrivateEmail = "";
+let adminTab = "scan";
 
 let generatedTicket = null;
 let qrImageData = "";
@@ -74,10 +75,8 @@ function attachFallbackToDomImages() {
     const raw = imgEl.getAttribute("data-candidates") || "";
     const candidates = raw.split(",").map((s) => s.trim()).filter(Boolean);
     if (!candidates.length) return;
-
     let idx = 0;
     imgEl.src = candidates[0];
-
     imgEl.onerror = () => {
       idx += 1;
       if (idx < candidates.length) {
@@ -139,36 +138,28 @@ async function handleSlipFileSelection(file) {
 
 function downloadTicketCard() {
   if (!generatedTicket || !qrImageData) return;
-
   const canvas = document.createElement("canvas");
   canvas.width = 680;
   canvas.height = 880;
   const ctx = canvas.getContext("2d");
-
   ctx.fillStyle = "#04070d";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-
   ctx.strokeStyle = "#22d3ee";
   ctx.lineWidth = 2.5;
   ctx.strokeRect(24, 24, 632, 832);
-
   ctx.fillStyle = "#0b1220";
   ctx.fillRect(27, 27, 626, 826);
-
   ctx.fillStyle = "#22d3ee";
   ctx.font = "bold 22px 'JetBrains Mono', monospace";
   ctx.fillText("C²SH // HORIZON CAMPUS", 58, 76);
-
   ctx.fillStyle = "#94a3b8";
   ctx.font = "500 15px Inter, sans-serif";
   ctx.fillText(`Event Ticket Booking Portal  •  ${generatedTicket.ticketNumber}`, 58, 106);
-
   const qrImg = new Image();
   qrImg.onload = () => {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(195, 136, 290, 290);
     ctx.drawImage(qrImg, 207, 148, 266, 266);
-
     ctx.fillStyle = "#f8fafc";
     ctx.font = "600 17px Inter, sans-serif";
     const lines = [
@@ -179,24 +170,20 @@ function downloadTicketCard() {
       `Phone No      : ${generatedTicket.phoneNo}`,
       `Personal Mail : ${generatedTicket.personalMail}`,
     ];
-
     let y = 474;
     for (const line of lines) {
       ctx.fillText(line, 58, y);
       y += 44;
     }
-
     ctx.fillStyle = "#10b981";
     ctx.font = "bold 13px 'JetBrains Mono', monospace";
     ctx.fillText("AUTO-VERIFIED BY C²SH SECURITY GATE SYSTEM", 58, 804);
-
     function finalizeDownload() {
       const a = document.createElement("a");
       a.download = `C2SH-${generatedTicket.studentId}-${generatedTicket.ticketNumber}.png`;
       a.href = canvas.toDataURL("image/png");
       a.click();
     }
-
     loadImageWithFallback(
       LOGO_CANDIDATES,
       (logoImg) => {
@@ -227,13 +214,11 @@ function initScanner() {
   const readerEl = document.getElementById("qr-reader");
   const resultEl = document.getElementById("scan-result");
   if (!readerEl || !resultEl) return;
-
   scannerInstance = new Html5QrcodeScanner(
     "qr-reader",
     { fps: 10, qrbox: { width: 250, height: 250 } },
     false
   );
-
   scannerInstance.render(
     async (decodedText) => {
       const now = Date.now();
@@ -250,7 +235,6 @@ function initScanner() {
 async function verifyCode(code) {
   const resultEl = document.getElementById("scan-result");
   if (!code || !code.trim() || !resultEl) return;
-
   resultEl.innerHTML = `<p class="font-mono-code" style="color:var(--cyan);font-size:13px;">Verifying ticket against C²SH Firestore records...</p>`;
   try {
     const res = await fetch(`${API_BASE}/api/tickets/scan`, {
@@ -266,10 +250,8 @@ async function verifyCode(code) {
       resultEl.innerHTML = `<div class="alert-err">${data.error || "Failed to verify the ticket."}</div>`;
       return;
     }
-
     const ok = data.status === "VERIFIED";
     const t = data.ticket;
-
     resultEl.innerHTML = `
       <div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
@@ -306,9 +288,7 @@ async function verifyCode(code) {
 async function render() {
   await cleanupScanner();
   applyTheme(themeMode);
-
   const isAdminView = viewMode !== "student";
-
   app.innerHTML = `
     <div id="campus-bg-wrap" class="bg-campus-layer">
       <img
@@ -321,7 +301,6 @@ async function render() {
     </div>
     <div class="bg-campus-scrim"></div>
     <div class="bg-grid-layer"></div>
-
     <div class="shell-wrap">
       <div class="main-card">
         <header class="topbar">
@@ -344,12 +323,10 @@ async function render() {
               </h1>
             </div>
           </div>
-
           <div class="header-actions">
             <button id="theme-toggle-btn" type="button" class="theme-toggle-btn" title="Switch Dark / Light Mode">
               ${themeMode === "dark" ? "☀ Light Mode" : "🌙 Dark Mode"}
             </button>
-
             <div class="status-pill">
               <span class="status-dot"></span>
               ${isAdminView ? "Admin Console" : "Auto-QR Active"}
@@ -361,7 +338,6 @@ async function render() {
             }
           </div>
         </header>
-
         <div class="hero-strip">
           <div>
             <div class="hero-title">
@@ -383,10 +359,8 @@ async function render() {
             ${isAdminView ? "ROLE: ADMIN" : "PASS: STUDENT"}
           </span>
         </div>
-
         <div id="msg-box"></div>
         <div id="main-content"></div>
-
         <footer class="footer-bar">
           <span>Community of Cybersecurity (C²SH) • Horizon Campus</span>
           ${
@@ -398,24 +372,18 @@ async function render() {
       </div>
     </div>
   `;
-
   attachFallbackToDomImages();
-
   document.getElementById("theme-toggle-btn")?.addEventListener("click", toggleTheme);
-
   const msgBox = document.getElementById("msg-box");
   const mainContent = document.getElementById("main-content");
-
   document.getElementById("open-admin-btn")?.addEventListener("click", () => {
     viewMode = adminToken ? "admin_panel" : "admin_auth";
     render();
   });
-
   document.getElementById("back-student-btn")?.addEventListener("click", () => {
     viewMode = "student";
     render();
   });
-
   document.getElementById("logout-btn")?.addEventListener("click", () => {
     adminToken = "";
     currentAdmin = null;
@@ -425,7 +393,6 @@ async function render() {
     render();
   });
 
-  // STUDENT VIEW
   if (viewMode === "student") {
     mainContent.innerHTML = `
       <form id="reg-form" class="form-grid">
@@ -433,32 +400,26 @@ async function render() {
           <label class="field-label">Student Name</label>
           <input name="studentName" class="input-control" placeholder="Full Name" required />
         </div>
-
         <div class="field-group">
           <label class="field-label">Student ID</label>
           <input name="studentId" class="input-control" placeholder="e.g. ITBNM-XXXX-XXXX" required />
         </div>
-
         <div class="field-group field-full">
           <label class="field-label">Faculty</label>
           <input name="faculty" class="input-control" placeholder="e.g. Faculty of Computing" required />
         </div>
-
         <div class="field-group">
           <label class="field-label">Student Mail</label>
           <input type="email" name="studentMail" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required />
         </div>
-
         <div class="field-group">
           <label class="field-label">Phone No</label>
           <input name="phoneNo" class="input-control" placeholder="0771234567" required />
         </div>
-
         <div class="field-group field-full">
           <label class="field-label">Personal Mail</label>
           <input type="email" name="personalMail" class="input-control" placeholder="name@gmail.com" required />
         </div>
-
         <div class="field-group field-full">
           <label class="field-label">Bank Transfer Slip (JPG, JPEG, PNG, PDF)</label>
           <div class="upload-zone">
@@ -467,15 +428,12 @@ async function render() {
             <div id="slip-file-info" class="font-mono-code" style="display:none;margin-top:8px;font-size:12px;color:var(--emerald);"></div>
           </div>
         </div>
-
         <div class="field-full" style="margin-top:4px;">
           <button id="reg-submit" type="submit" class="btn-primary">Generate Entry QR Pass</button>
         </div>
       </form>
-
       <div id="ticket-output"></div>
     `;
-
     document.getElementById("slip-input").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -483,10 +441,8 @@ async function render() {
       slipDataUrl = res.dataUrl;
       slipMimeType = res.mimeType;
       slipFileName = res.fileName;
-
       const preview = document.getElementById("slip-preview");
       const fileInfo = document.getElementById("slip-file-info");
-
       if (slipMimeType === "application/pdf") {
         preview.style.display = "none";
         fileInfo.textContent = `PDF Slip Selected: ${slipFileName}`;
@@ -497,7 +453,6 @@ async function render() {
         preview.style.display = "block";
       }
     });
-
     document.getElementById("reg-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       msgBox.innerHTML = "";
@@ -513,16 +468,13 @@ async function render() {
         slipMimeType,
         slipFileName,
       };
-
       if (!payload.slipUrl) {
         msgBox.innerHTML = `<div class="alert-err">Please upload a bank transfer slip (JPG, JPEG, PNG, or PDF).</div>`;
         return;
       }
-
       const submitBtn = document.getElementById("reg-submit");
       submitBtn.disabled = true;
       submitBtn.textContent = "Generating Secure QR Pass...";
-
       try {
         const res = await fetch(`${API_BASE}/api/tickets/register`, {
           method: "POST",
@@ -535,7 +487,6 @@ async function render() {
         } else {
           generatedTicket = data.ticket;
           qrImageData = data.qrImage;
-
           document.getElementById("ticket-output").innerHTML = `
             <div class="pass-preview">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -544,11 +495,9 @@ async function render() {
                 </span>
                 <span style="font-size:12px;color:var(--text-secondary);">C²SH Event Pass</span>
               </div>
-
               <div style="text-align:center;margin:18px 0;">
                 <img src="${qrImageData}" alt="QR Code" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:14px;display:inline-block;" />
               </div>
-
               <div class="details-grid">
                 <div class="detail-item"><span>Student Name</span><strong>${generatedTicket.studentName}</strong></div>
                 <div class="detail-item"><span>Student ID</span><strong>${generatedTicket.studentId}</strong></div>
@@ -557,7 +506,6 @@ async function render() {
                 <div class="detail-item"><span>Student Mail</span><strong>${generatedTicket.studentMail}</strong></div>
                 <div class="detail-item"><span>Personal Mail</span><strong>${generatedTicket.personalMail}</strong></div>
               </div>
-
               <button id="download-btn" type="button" class="btn-primary" style="margin-top:18px;">
                 Download QR Ticket Card (PNG)
               </button>
@@ -572,25 +520,19 @@ async function render() {
         submitBtn.textContent = "Generate Entry QR Pass";
       }
     });
-  }
-
-  // ADMIN AUTH (REGISTER FIRST -> LOGIN -> RESET PASSWORD VIA USER-ENTERED MAIL)
-  else if (viewMode === "admin_auth") {
+  } else if (viewMode === "admin_auth") {
     mainContent.innerHTML = `
       <div class="operator-bar" style="margin-bottom:14px;">
         <span>C²SH Gate Team Access</span>
         <span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">REGISTER FIRST • APPROVED TEAM EMAILS</span>
       </div>
-
       <div class="seg-tabs">
         <button id="atab-register" type="button" class="seg-btn ${authSubTab === "register" ? "active" : ""}">Register Account</button>
         <button id="atab-login" type="button" class="seg-btn ${authSubTab === "login" ? "active" : ""}">Login</button>
         <button id="atab-reset" type="button" class="seg-btn ${authSubTab === "reset" ? "active" : ""}">Reset Password</button>
       </div>
-
       <div id="auth-subcontent"></div>
     `;
-
     document.getElementById("atab-register").onclick = () => {
       authSubTab = "register";
       render();
@@ -604,9 +546,7 @@ async function render() {
       resetStep = "request";
       render();
     };
-
     const authSub = document.getElementById("auth-subcontent");
-
     if (authSubTab === "register") {
       authSub.innerHTML = `
         <form id="admin-register-form" class="form-grid">
@@ -627,7 +567,6 @@ async function render() {
           </div>
         </form>
       `;
-
       document.getElementById("admin-register-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         msgBox.innerHTML = "";
@@ -670,7 +609,6 @@ async function render() {
           </div>
         </form>
       `;
-
       document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         msgBox.innerHTML = "";
@@ -704,22 +642,24 @@ async function render() {
         authSub.innerHTML = `
           <form id="forgot-password-form" class="form-grid">
             <div class="field-group field-full">
-  <label class="field-label">Enter Your Private Email To Receive Code</label>
-  <input name="privateEmail" type="email" class="input-control" placeholder="Enter any Gmail / private mail" required />
-</div>
+              <label class="field-label">Enter Your Private Email To Receive Code</label>
+              <input name="privateEmail" type="email" class="input-control" placeholder="Enter any Gmail / private mail" required />
+            </div>
             <div class="field-group field-full" style="margin-top:4px;">
               <button type="submit" class="btn-primary">Send 6-Digit Reset Code</button>
             </div>
           </form>
         `;
-
         document.getElementById("forgot-password-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           msgBox.innerHTML = "";
           const fd = new FormData(e.target);
-         const email = fd.get("email");
-         const privateEmail = email;
-
+          const privateEmail = String(fd.get("privateEmail") || "").trim();
+          const email = privateEmail;
+          if (!privateEmail) {
+            msgBox.innerHTML = `<div class="alert-err">Please enter an email to receive the code.</div>`;
+            return;
+          }
           try {
             const res = await fetch(`${API_BASE}/api/admin/forgot-password`, {
               method: "POST",
@@ -731,7 +671,8 @@ async function render() {
               msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed to send reset code."}</div>`;
               return;
             }
-            resetAdminEmail = email;
+            resetPrivateEmail = privateEmail;
+            resetAdminEmail = "";
             resetStep = "verify";
             msgBox.innerHTML = `<div class="alert-ok">${data.message || "Reset code sent."}</div>`;
             render();
@@ -742,9 +683,10 @@ async function render() {
       } else {
         authSub.innerHTML = `
           <form id="reset-password-form" class="form-grid">
+            <p style="font-size:13px;color:var(--text-secondary);margin:0;">Code sent to: <strong style="color:var(--emerald);">${resetPrivateEmail}</strong></p>
             <div class="field-group field-full">
-              <label class="field-label">Admin Account Email</label>
-              <input name="email" type="email" class="input-control" value="${resetAdminEmail}" required />
+              <label class="field-label">Admin Account Email (Campus Mail)</label>
+              <input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required />
             </div>
             <div class="field-group field-full">
               <label class="field-label">6-Digit Reset Code</label>
@@ -762,23 +704,21 @@ async function render() {
             </div>
           </form>
         `;
-
         document.getElementById("back-to-code-request").onclick = () => {
           resetStep = "request";
           render();
         };
-
         document.getElementById("reset-password-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           msgBox.innerHTML = "";
           const fd = new FormData(e.target);
-
           try {
             const res = await fetch(`${API_BASE}/api/admin/reset-password`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 email: fd.get("email"),
+                privateEmail: resetPrivateEmail,
                 code: fd.get("code"),
                 newPassword: fd.get("newPassword"),
               }),
@@ -789,6 +729,7 @@ async function render() {
               return;
             }
             resetStep = "request";
+            resetPrivateEmail = "";
             authSubTab = "login";
             msgBox.innerHTML = `<div class="alert-ok">${data.message || "Password updated. Please log in."}</div>`;
             render();
@@ -798,24 +739,18 @@ async function render() {
         });
       }
     }
-  }
-
-  // ADMIN ONLY PANEL (SCANNER + PHYSICAL QR)
-  else if (viewMode === "admin_panel") {
+  } else if (viewMode === "admin_panel") {
     mainContent.innerHTML = `
       <div class="operator-bar">
         <span>Operator: <strong style="color:var(--emerald);">${currentAdmin?.name || "C²SH Admin"}</strong></span>
         <span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">${currentAdmin?.email || ""}</span>
       </div>
-
       <div class="seg-tabs">
         <button id="atab-scan" type="button" class="seg-btn ${adminTab === "scan" ? "active" : ""}">Entrance Scanner</button>
         <button id="atab-phys" type="button" class="seg-btn ${adminTab === "physical" ? "active" : ""}">Physical QR Bulk</button>
       </div>
-
       <div id="admin-subcontent"></div>
     `;
-
     document.getElementById("atab-scan").onclick = () => {
       adminTab = "scan";
       render();
@@ -824,9 +759,7 @@ async function render() {
       adminTab = "physical";
       render();
     };
-
     const sub = document.getElementById("admin-subcontent");
-
     if (adminTab === "scan") {
       sub.innerHTML = `
         <div class="form-grid" style="margin-bottom:16px;">
@@ -836,7 +769,6 @@ async function render() {
               <input id="qr-file-input" type="file" accept="image/*" class="file-input-control" style="font-size:12.5px;width:100%;" />
             </div>
           </div>
-
           <div class="field-group">
             <label class="field-label">Manual Ticket Code Lookup</label>
             <div style="display:flex;gap:8px;">
@@ -845,15 +777,12 @@ async function render() {
             </div>
           </div>
         </div>
-
         <div id="qr-reader" style="margin-bottom:16px;"></div>
         <div id="scan-result"></div>
       `;
-
       document.getElementById("manual-verify-btn").onclick = () => {
         verifyCode(document.getElementById("manual-code-input").value);
       };
-
       document.getElementById("qr-file-input").addEventListener("change", async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -868,7 +797,6 @@ async function render() {
           tempScanner.clear().catch(() => {});
         }
       });
-
       initScanner();
     } else {
       sub.innerHTML = `
@@ -882,7 +810,6 @@ async function render() {
           </div>
         </form>
       `;
-
       document.getElementById("phys-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         msgBox.innerHTML = "";
@@ -890,7 +817,6 @@ async function render() {
         const btn = document.getElementById("phys-btn");
         btn.disabled = true;
         btn.textContent = "Generating ZIP Archive...";
-
         try {
           const res = await fetch(`${API_BASE}/api/tickets/physical-bulk`, {
             method: "POST",
