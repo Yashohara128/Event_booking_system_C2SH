@@ -199,6 +199,34 @@ function validateSlip(slipUrl, slipMimeType) {
   };
 }
 
+// Firestore එකේ Collection එකක් ඔක්කොම Delete කරන helper එක
+// Batch එකකට 500යි, ඒ නිසා 500 ගානේ Delete කරනවා
+async function deleteCollectionInBatches(collectionName) {
+  let totalDeleted = 0;
+
+  while (true) {
+    const snap = await db
+      .collection(collectionName)
+      .limit(500)
+      .get();
+
+    if (snap.empty) break;
+
+    const batch = db.batch();
+    snap.docs.forEach((doc) => {
+      batch.delete(doc.ref);
+    });
+    await batch.commit();
+
+    totalDeleted += snap.size;
+
+    // 500ට වඩා අඩු නම් ඉවරයි
+    if (snap.size < 500) break;
+  }
+
+  return totalDeleted;
+}
+
 app.get("/api/health", (req, res) => {
   res.json({
     ok: true,
@@ -520,6 +548,102 @@ app.post("/api/admin/set-recovery-mail", requireAdmin, async (req, res) => {
   } catch (err) {
     console.error("Set recovery error:", err);
     return res.status(500).json({ error: "Failed to save recovery mail." });
+  }
+});
+
+// ============================================================
+// DANGER: DATABASE RESET - Admin විතරයි
+// Tickets + Physical + Resets Delete වෙනවා
+// Admins Delete වෙන්නේ නෑ
+// ============================================================
+app.post("/api/admin/reset-database", requireAdmin, async (req, res) => {
+  try {
+    const confirmText = (req.body?.confirmText || "").trim();
+
+    // වැරදිලා ඔබන්න බැරි වෙන්න RESET කියලා Type කරන්න ඕන
+    if (confirmText !== "RESET") {
+      return res
+        .status(400)
+        .json({ error: "Type RESET to confirm database reset." });
+    }
+
+    let deletedTickets = 0;
+    let deletedPhysical = 0;
+    let deletedResets = 0;
+
+    if (db) {
+      deletedTickets = await deleteCollectionInBatches("tickets");
+      deletedPhysical = await deleteCollectionInBatches("physical_tickets");
+      deletedResets = await deleteCollectionInBatches("password_resets");
+    } else {
+      deletedTickets = memoryTickets.size;
+      deletedPhysical = memoryPhysical.size;
+      deletedResets = memoryResetCodes.size;
+
+      memoryTickets.clear();
+      memoryPhysical.clear();
+      memoryResetCodes.clear();
+    }
+
+    return res.json({
+      message: `Database Reset Done! Deleted ${deletedTickets} tickets, ${deletedPhysical} physical, ${deletedResets} resets. Firestore free now ✅`,
+      deleted: {
+        tickets: deletedTickets,
+        physical: deletedPhysical,
+        resets: deletedResets,
+      },
+    });
+  } catch (err) {
+    console.error("Reset DB error:", err);
+    return res.status(500).json({ error: "Failed to reset database." });
+  }
+});
+
+// ============================================================
+// ADMIN STATS - Dashboard එකේ Count පෙන්නන්න (Reset එකට කලින් බලන්න)
+// ============================================================
+app.get("/api/admin/stats", requireAdmin, async (req, res) => {
+  try {
+    let tickets = 0;
+    let physical = 0;
+    let pending = 0;
+    let approved = 0;
+    let verified = 0;
+
+    if (db) {
+      const ticketsSnap = await db.collection("tickets").get();
+      tickets = ticketsSnap.size;
+
+      ticketsSnap.docs.forEach((d) => {
+        const data = d.data();
+        if (data.status === "PENDING") pending += 1;
+        if (data.status === "APPROVED") approved += 1;
+        if (data.status === "VERIFIED" || data.used) verified += 1;
+      });
+
+      const physSnap = await db.collection("physical_tickets").get();
+      physical = physSnap.size;
+    } else {
+      tickets = memoryTickets.size;
+      physical = memoryPhysical.size;
+      [...memoryTickets.values()].forEach((t) => {
+        if (t.status === "PENDING") pending += 1;
+        if (t.status === "APPROVED") approved += 1;
+        if (t.status === "VERIFIED" || t.used) verified += 1;
+      });
+    }
+
+    return res.json({
+      tickets,
+      physical,
+      pending,
+      approved,
+      verified,
+      total: tickets + physical,
+    });
+  } catch (err) {
+    console.error("Stats error:", err);
+    return res.status(500).json({ error: "Failed to load stats." });
   }
 });
 
