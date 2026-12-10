@@ -255,7 +255,6 @@ app.post("/api/admin/login", async (req, res) => {
   }
 });
 
-// Sends 6-digit code to ANY private email entered by user - no campus mail needed here
 app.post("/api/admin/forgot-password", async (req, res) => {
   try {
     let recipientEmail = "";
@@ -332,7 +331,6 @@ app.post("/api/admin/reset-password", async (req, res) => {
       return res.status(400).json({ error: "New password must be at least 6 characters." });
     }
 
-    // Code එක හොයන්නේ privateEmail එකෙන් මුලින්, නැත්නම් admin email එකෙන්
     const lookupEmail = privateEmail || email;
     let resetDoc = null;
     if (db) {
@@ -423,7 +421,7 @@ app.post("/api/tickets/register", async (req, res) => {
       slipUrl,
       slipFileName: slipFileName || "bank-slip",
       slipMimeType: slipCheck.detectedMime,
-      status: "ISSUED",
+      status: "PENDING",
       used: false,
       createdAt: new Date().toISOString(),
     };
@@ -432,13 +430,72 @@ app.post("/api/tickets/register", async (req, res) => {
     } else {
       memoryTickets.set(ticketNumber, ticket);
     }
-    const qrImage = await QRCode.toDataURL(ticketNumber, { width: 300, margin: 2 });
+    // PENDING නිසා QR හදන්නේ නෑ. Admin Approve කරාම විතරයි QR හදන්නේ.
     const { slipUrl: _omittedSlip, ...safeTicket } = ticket;
-    return res.status(201).json({ ticket: safeTicket, qrImage });
+    return res.status(201).json({ ticket: safeTicket, qrImage: null, message: "Slip under review" });
   } catch (err) {
     console.error("Register error:", err);
     return res.status(500).json({ error: "Failed to generate pass." });
   }
+});
+
+// Student: Ticket status check කරන තැන
+app.get("/api/tickets/:ticketNumber", async (req, res) => {
+  const code = req.params.ticketNumber.trim().toUpperCase();
+  let ticket = null;
+  if (db) {
+    const snap = await db.collection("tickets").doc(code).get();
+    if (snap.exists) ticket = snap.data();
+  } else {
+    ticket = memoryTickets.get(code) || null;
+  }
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+  if (ticket.status === "PENDING") {
+    return res.json({ ticketNumber: ticket.ticketNumber, status: "PENDING" });
+  }
+  if (ticket.status === "REJECTED") {
+    return res.json({ ticketNumber: ticket.ticketNumber, status: "REJECTED", rejectReason: ticket.rejectReason });
+  }
+  return res.json(ticket);
+});
+
+// Admin: Pending slips ටික ගන්න
+app.get("/api/admin/pending", requireAdmin, async (req, res) => {
+  let list = [];
+  if (db) {
+    const snap = await db.collection("tickets").where("status", "==", "PENDING").get();
+    list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } else {
+    list = [...memoryTickets.values()].filter(t => t.status === "PENDING");
+  }
+  res.json(list);
+});
+
+// Admin: Approve
+app.post("/api/admin/approve", requireAdmin, async (req, res) => {
+  const code = (req.body?.ticketNumber || "").trim().toUpperCase();
+  if (!code) return res.status(400).json({ error: "Ticket number required" });
+  const qrImage = await QRCode.toDataURL(code, { width: 300, margin: 2 });
+  if (db) {
+    await db.collection("tickets").doc(code).update({ status: "APPROVED", qrImage, approvedAt: new Date().toISOString() });
+  } else {
+    const t = memoryTickets.get(code);
+    if (t) memoryTickets.set(code, { ...t, status: "APPROVED", qrImage });
+  }
+  res.json({ success: true, qrImage });
+});
+
+// Admin: Reject
+app.post("/api/admin/reject", requireAdmin, async (req, res) => {
+  const code = (req.body?.ticketNumber || "").trim().toUpperCase();
+  const reason = req.body?.reason || "Invalid slip";
+  if (db) {
+    await db.collection("tickets").doc(code).update({ status: "REJECTED", rejectReason: reason });
+  } else {
+    const t = memoryTickets.get(code);
+    if (t) memoryTickets.set(code, { ...t, status: "REJECTED", rejectReason: reason });
+  }
+  res.json({ success: true });
 });
 
 app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
@@ -481,6 +538,12 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
         message: "Physical QR pass verified and locked for entry.",
         ticket: { ticketNumber: phys.ticketNumber, studentName: "Physical Pass Holder", studentId: "PHYSICAL", faculty: "C²SH Gate Pass", type: "physical" },
       });
+    }
+    if (ticket.status === "PENDING") {
+      return res.status(403).json({ status: "PENDING", message: "This ticket is not approved yet. Admin verification pending." });
+    }
+    if (ticket.status === "REJECTED") {
+      return res.status(403).json({ status: "REJECTED", message: "This ticket was rejected. Invalid slip." });
     }
     if (ticket.used) {
       return res.status(409).json({ status: "ALREADY_USED", message: "This ticket QR has already been used.", ticket });
