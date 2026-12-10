@@ -295,7 +295,7 @@ app.post("/api/admin/login", async (req, res) => {
 
 // Sends 6-digit code directly to the email entered by the admin user (no allowlist restriction on recipient mail)
 app.post("/api/admin/forgot-password", async (req, res) => {
- const privateEmail = (req.body?.privateEmail || req.body?.email || "").trim().toLowerCase();
+const privateEmail = (req.body?.privateEmail || req.body?.email || "").trim().toLowerCase();
 const email = (req.body?.email || privateEmail).trim().toLowerCase();
 
 if (!privateEmail) {
