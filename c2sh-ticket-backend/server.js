@@ -295,14 +295,12 @@ app.post("/api/admin/login", async (req, res) => {
 
 // Sends 6-digit code directly to the email entered by the admin user (no allowlist restriction on recipient mail)
 app.post("/api/admin/forgot-password", async (req, res) => {
-  try {
-    const email = (req.body?.email || "").trim().toLowerCase();
-// privateEmail නැත්නම්, ඒ email එකටම OTP එක යවනවා
-const privateEmail = (req.body?.privateEmail || email).trim().toLowerCase();
+ const privateEmail = (req.body?.privateEmail || req.body?.email || "").trim().toLowerCase();
+const email = (req.body?.email || privateEmail).trim().toLowerCase();
 
-if (!email) {
+if (!privateEmail) {
   return res.status(400).json({
-    error: "Admin email is required.",
+    error: "Please enter an email to receive the code.",
   });
 }
 
