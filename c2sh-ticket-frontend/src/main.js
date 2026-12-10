@@ -705,11 +705,7 @@ async function render() {
           <form id="forgot-password-form" class="form-grid">
             <div class="field-group field-full">
               <label class="field-label">Admin Account Email</label>
-              <input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" value="${resetAdminEmail}" required />
-            </div>
-            <div class="field-group field-full">
-              <label class="field-label">Email to Receive 6-Digit Reset Code</label>
-              <input name="privateEmail" type="email" class="input-control" placeholder="Enter email to receive code" required />
+              <input name="email" type="email" class="input-control" placeholder="XXXX XXXX@gmail.com" value="${resetAdminEmail}" required />
             </div>
             <div class="field-group field-full" style="margin-top:4px;">
               <button type="submit" class="btn-primary">Send 6-Digit Reset Code</button>
@@ -721,8 +717,8 @@ async function render() {
           e.preventDefault();
           msgBox.innerHTML = "";
           const fd = new FormData(e.target);
-          const email = fd.get("email");
-          const privateEmail = fd.get("privateEmail");
+         const email = fd.get("email");
+         const privateEmail = email;
 
           try {
             const res = await fetch(`${API_BASE}/api/admin/forgot-password`, {
