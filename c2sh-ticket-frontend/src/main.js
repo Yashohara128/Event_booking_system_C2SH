@@ -388,6 +388,7 @@ async function approveTicket(ticketNumber) {
   if (res.ok) {
     document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Approved ${ticketNumber} ✅ Student can now see QR.</div>`;
     loadPending();
+    loadAdminStats();
   } else {
     document.getElementById("msg-box").innerHTML = `<div class="alert-err">Approve failed.</div>`;
   }
@@ -403,8 +404,90 @@ async function rejectTicket(ticketNumber) {
   if (res.ok) {
     document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Rejected ${ticketNumber} ❌</div>`;
     loadPending();
+    loadAdminStats();
   } else {
     document.getElementById("msg-box").innerHTML = `<div class="alert-err">Reject failed.</div>`;
+  }
+}
+
+// ============================================================
+// ADMIN STATS - Firestore එකේ කීයක් තියෙනවද බලන්න
+// ============================================================
+async function loadAdminStats() {
+  const statsEl = document.getElementById("admin-stats-box");
+  if (!statsEl) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/stats`, {
+      headers: { "x-admin-token": adminToken },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      statsEl.innerHTML = `<span style="color:var(--text-secondary);">Stats load failed</span>`;
+      return;
+    }
+    statsEl.innerHTML = `
+      <span>🎫 Total Tickets: <b>${data.tickets || 0}</b></span>
+      <span>⏳ Pending: <b>${data.pending || 0}</b></span>
+      <span>✅ Approved: <b>${data.approved || 0}</b></span>
+      <span>🔐 Verified / Used: <b>${data.verified || 0}</b></span>
+      <span>🧾 Physical: <b>${data.physical || 0}</b></span>
+    `;
+  } catch {
+    statsEl.innerHTML = `<span>Stats unavailable</span>`;
+  }
+}
+
+// ============================================================
+// DANGER: DATABASE RESET - 2 පාරක් Confirm + RESET Type කරන්න ඕන
+// ============================================================
+async function handleResetDatabase() {
+  const msgBox = document.getElementById("msg-box");
+
+  const first = confirm(
+    "⚠️ WARNING! Tickets + Slips + Physical QR ඔක්කොම Delete වෙනවා! Continue ද?"
+  );
+  if (!first) return;
+
+  const typed = prompt('Confirm කරන්න, "RESET" කියලා Type කරන්න:');
+  if (typed !== "RESET") {
+    alert("Reset Cancelled. RESET කියලා Type කලේ නෑ.");
+    return;
+  }
+
+  const btn = document.getElementById("reset-db-btn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Deleting... Wait...";
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/reset-database`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-token": adminToken,
+      },
+      body: JSON.stringify({ confirmText: "RESET" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      msgBox.innerHTML = `<div class="alert-err">${data.error || "Reset failed"}</div>`;
+      return;
+    }
+    msgBox.innerHTML = `<div class="alert-ok">${data.message}</div>`;
+    const infoEl = document.getElementById("reset-db-info");
+    if (infoEl) {
+      infoEl.textContent = "Last Reset: " + new Date().toLocaleString();
+    }
+    loadAdminStats();
+    if (adminTab === "pending") loadPending();
+  } catch {
+    msgBox.innerHTML = `<div class="alert-err">Reset failed. Check connection.</div>`;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🗑️ Reset Database";
+    }
   }
 }
 
@@ -827,10 +910,14 @@ async function render() {
       `
           : `<p style="font-size:12px;color:var(--text-secondary);">Recovery Gmail: ${currentAdmin.privateMail} ✅</p>`
       }
+      <div id="admin-stats-box" style="display:flex;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);font-size:13px;margin:12px 0;">
+        <span>Loading stats...</span>
+      </div>
       <div class="seg-tabs">
         <button id="atab-scan" type="button" class="seg-btn ${adminTab === "scan" ? "active" : ""}">Entrance Scanner</button>
         <button id="atab-pending" type="button" class="seg-btn ${adminTab === "pending" ? "active" : ""}">Pending Slips</button>
         <button id="atab-phys" type="button" class="seg-btn ${adminTab === "physical" ? "active" : ""}">Physical QR Bulk</button>
+        <button id="atab-danger" type="button" class="seg-btn ${adminTab === "danger" ? "active" : ""}" style="color:#fda4af;">⚠️ Danger Zone</button>
       </div>
       <div id="admin-subcontent"></div>
     `;
@@ -865,6 +952,11 @@ async function render() {
       adminTab = "physical";
       render();
     };
+    document.getElementById("atab-danger").onclick = () => {
+      adminTab = "danger";
+      render();
+    };
+    loadAdminStats();
     const sub = document.getElementById("admin-subcontent");
     if (adminTab === "scan") {
       sub.innerHTML = `
@@ -912,7 +1004,7 @@ async function render() {
       `;
       document.getElementById("refresh-pending-btn").onclick = loadPending;
       loadPending();
-    } else {
+    } else if (adminTab === "physical") {
       sub.innerHTML = `
         <form id="phys-form" class="form-grid">
           <div class="field-group field-full"><label class="field-label">Number of Physical Ticket QRs to Generate (1 – 1000)</label><input id="phys-count" type="number" min="1" max="1000" value="25" class="input-control" required /></div>
@@ -944,6 +1036,7 @@ async function render() {
           a.download = `c2sh-physical-qr-${count}.zip`;
           a.click();
           window.URL.revokeObjectURL(url);
+          loadAdminStats();
         } catch {
           msgBox.innerHTML = `<div class="alert-err">Error downloading ZIP archive.</div>`;
         } finally {
@@ -951,6 +1044,18 @@ async function render() {
           btn.textContent = "Generate & Download ZIP";
         }
       });
+    } else if (adminTab === "danger") {
+      sub.innerHTML = `
+        <div style="margin:12px 0;padding:20px;border:1.5px solid rgba(244,63,94,0.6);border-radius:14px;background:rgba(244,63,94,0.08);">
+          <h3 style="margin:0 0 6px 0;color:#fda4af;">⚠️ Danger Zone - Reset Database</h3>
+          <p style="margin:0 0 6px 0;font-size:14px;">Event එක ඉවර වුනාම Firestore Free කරන්න, Tickets + Physical QR + Slips + Reset Codes ඔක්කොම Delete වෙනවා.</p>
+          <p style="margin:0 0 14px 0;font-size:13px;color:var(--text-secondary);">Admin Accounts Delete වෙන්නේ නෑ. Next Event එකට ඒ Admin ලම Use කරන්න පුලුවන්.</p>
+          <p style="margin:0 0 14px 0;font-size:13px;color:#fda4af;font-weight:600;">මේක Undo කරන්න බෑ! Reset කරන්න කලින් හොඳට හිතන්න.</p>
+          <button id="reset-db-btn" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:12px 20px;">🗑️ Reset Database</button>
+          <p id="reset-db-info" style="font-size:12px;color:var(--text-secondary);margin:10px 0 0 0;"></p>
+        </div>
+      `;
+      document.getElementById("reset-db-btn").onclick = handleResetDatabase;
     }
   }
 }
