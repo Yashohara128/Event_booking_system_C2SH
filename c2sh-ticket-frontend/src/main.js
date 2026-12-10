@@ -215,6 +215,8 @@ function initScanner() {
   const readerEl = document.getElementById("qr-reader");
   const resultEl = document.getElementById("scan-result");
   if (!readerEl || !resultEl) return;
+  // පරණ scanner එකක් තියෙනවා නම් clear කරලා අලුතෙන් පටන් ගන්නවා
+  if (scannerInstance) return;
   scannerInstance = new Html5QrcodeScanner(
     "qr-reader",
     { fps: 10, qrbox: { width: 250, height: 250 } },
@@ -223,7 +225,7 @@ function initScanner() {
   scannerInstance.render(
     async (decodedText) => {
       const now = Date.now();
-      if (lastScanned.code === decodedText && now - lastScanned.time < 2500) {
+      if (lastScanned.code === decodedText && now - lastScanned.time < 5000) {
         return;
       }
       lastScanned = { code: decodedText, time: now };
@@ -253,11 +255,15 @@ async function verifyCode(code) {
     }
     const ok = data.status === "VERIFIED";
     const t = data.ticket;
+    // FIX: Allow වුනාම Camera එක නවත්තනවා, නැත්නම් ආයෙත් Scan වෙලා ALREADY_USED පෙන්නනවා
+    if (ok) {
+      await cleanupScanner();
+    }
     resultEl.innerHTML = `
       <div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
           <h3 class="font-display" style="margin:0;font-size:17px;color:${ok ? "var(--emerald)" : "var(--rose)"};">
-            ${ok ? "AUTO VERIFIED • ENTRY ALLOWED" : "ACCESS DENIED • " + (data.status || "INVALID")}
+            ${ok ? "✅ ENTRY ALLOWED • VERIFIED" : "ACCESS DENIED • " + (data.status || "INVALID")}
           </h3>
           <span class="font-mono-code" style="font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-subtle);color:var(--text-secondary);">
             ${t ? t.ticketNumber : "UNKNOWN"}
@@ -279,8 +285,15 @@ async function verifyCode(code) {
         `
             : ""
         }
+        <button id="scan-next-btn" type="button" class="btn-primary" style="margin-top:16px;">Scan Next Ticket →</button>
       </div>
     `;
+    document.getElementById("scan-next-btn")?.addEventListener("click", async () => {
+      resultEl.innerHTML = "";
+      lastScanned = { code: "", time: 0 };
+      await cleanupScanner();
+      initScanner();
+    });
   } catch {
     resultEl.innerHTML = `<div class="alert-err">Unable to connect to the server to verify the ticket.</div>`;
   }
