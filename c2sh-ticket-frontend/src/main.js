@@ -286,7 +286,6 @@ async function verifyCode(code) {
   }
 }
 
-// ===== PENDING SYSTEM: Admin approve / reject =====
 async function loadPending() {
   const listEl = document.getElementById("pending-list");
   if (!listEl) return;
@@ -355,9 +354,15 @@ async function rejectTicket(ticketNumber) {
 
 async function checkStudentStatus(ticketNumber) {
   const out = document.getElementById("ticket-output");
+  if (!out) return;
+  out.innerHTML = `<p>Checking status for ${ticketNumber}...</p>`;
   try {
-    const res = await fetch(`${API_BASE}/api/tickets/${ticketNumber}`);
+    const res = await fetch(`${API_BASE}/api/tickets/${ticketNumber.trim().toUpperCase()}`);
     const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      out.innerHTML = `<div class="alert-err">Ticket not found. Check Ticket No.</div>`;
+      return;
+    }
     if (data.status === "APPROVED" || data.qrImage) {
       generatedTicket = data;
       qrImageData = data.qrImage;
@@ -371,6 +376,9 @@ async function checkStudentStatus(ticketNumber) {
             <div class="detail-item"><span>Student Name</span><strong>${data.studentName}</strong></div>
             <div class="detail-item"><span>Student ID</span><strong>${data.studentId}</strong></div>
             <div class="detail-item"><span>Faculty</span><strong>${data.faculty}</strong></div>
+            <div class="detail-item"><span>Phone No</span><strong>${data.phoneNo || ""}</strong></div>
+            <div class="detail-item"><span>Student Mail</span><strong>${data.studentMail || ""}</strong></div>
+            <div class="detail-item"><span>Personal Mail</span><strong>${data.personalMail || ""}</strong></div>
           </div>
           <button id="download-btn" type="button" class="btn-primary" style="margin-top:18px;">Download QR Ticket Card (PNG)</button>
         </div>`;
@@ -452,6 +460,14 @@ async function render() {
 
   if (viewMode === "student") {
     mainContent.innerHTML = `
+      <div style="margin-bottom:16px;padding:14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);">
+        <p style="margin:0 0 8px 0;font-weight:600;">Already submitted slip? Check your QR status</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="check-ticket-input" class="input-control" placeholder="Enter Ticket No - e.g. TKT-XXXXXXXX" style="flex:1;" />
+          <button id="check-ticket-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Check Status</button>
+        </div>
+        <p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0 0;">Enter your Ticket No given after submit. If Admin approved, your QR will appear below.</p>
+      </div>
       <form id="reg-form" class="form-grid">
         <div class="field-group"><label class="field-label">Student Name</label><input name="studentName" class="input-control" placeholder="Full Name" required /></div>
         <div class="field-group"><label class="field-label">Student ID</label><input name="studentId" class="input-control" placeholder="e.g. ITBNM-XXXX-XXXX" required /></div>
@@ -471,6 +487,11 @@ async function render() {
       </form>
       <div id="ticket-output"></div>
     `;
+    document.getElementById("check-ticket-btn").onclick = () => {
+      const code = document.getElementById("check-ticket-input").value.trim();
+      if (!code) { msgBox.innerHTML = `<div class="alert-err">Enter Ticket No first.</div>`; return; }
+      checkStudentStatus(code);
+    };
     document.getElementById("slip-input").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -533,6 +554,7 @@ async function render() {
             </div>
           `;
           document.getElementById("check-status-btn").onclick = () => checkStudentStatus(generatedTicket.ticketNumber);
+          document.getElementById("check-ticket-input").value = generatedTicket.ticketNumber;
         }
       } catch {
         msgBox.innerHTML = `<div class="alert-err">Unable to connect to the backend server.</div>`;
