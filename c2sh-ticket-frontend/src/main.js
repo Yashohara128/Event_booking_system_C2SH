@@ -138,6 +138,27 @@ async function handleSlipFileSelection(file) {
   return { dataUrl, mimeType: "image/jpeg", fileName: file.name };
 }
 
+// Ticket No copy කරන function එක
+async function copyTicketNo(ticketNumber, btnEl) {
+  try {
+    await navigator.clipboard.writeText(ticketNumber);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = ticketNumber;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  if (btnEl) {
+    const old = btnEl.textContent;
+    btnEl.textContent = "✅ Copied!";
+    setTimeout(() => { btnEl.textContent = old; }, 2000);
+  }
+  const checkInput = document.getElementById("check-ticket-input");
+  if (checkInput) checkInput.value = ticketNumber;
+}
+
 function downloadTicketCard() {
   if (!generatedTicket || !qrImageData) return;
   const canvas = document.createElement("canvas");
@@ -262,7 +283,6 @@ async function verifyCode(code) {
       scannerLocked = true;
       await cleanupScanner();
     } else {
-      // Deny වුනත් 5 sec lock කරනවා, නැත්නම් එකම QR එක දිගටම scan වෙලා spam වෙනවා
       scannerLocked = true;
       setTimeout(() => { scannerLocked = false; }, 5000);
     }
@@ -408,8 +428,9 @@ async function checkStudentStatus(ticketNumber) {
     } else if (data.status === "REJECTED") {
       out.innerHTML = `<div class="alert-err">❌ Slip Rejected: ${data.rejectReason || "Invalid slip"}. Please upload correct slip again.</div>`;
     } else {
-      out.innerHTML = `<div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;"><h3>⏳ Slip Under Review</h3><p>Ticket: <b>${ticketNumber}</b></p><p>Admin will verify your payslip manually.</p><button id="check-again-btn" type="button" class="btn-primary" style="margin-top:12px;">Check Status Again</button></div>`;
+      out.innerHTML = `<div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;"><h3>⏳ Slip Under Review</h3><p>Ticket: <b id="ticket-no-text">${ticketNumber}</b> <button id="copy-ticket-btn-2" type="button" style="margin-left:6px;padding:4px 10px;border-radius:8px;background:#22d3ee;color:#000;font-weight:700;border:none;cursor:pointer;">📋 Copy</button></p><p>Admin will verify your payslip manually.</p><button id="check-again-btn" type="button" class="btn-primary" style="margin-top:12px;">Check Status Again</button></div>`;
       document.getElementById("check-again-btn").onclick = () => checkStudentStatus(ticketNumber);
+      document.getElementById("copy-ticket-btn-2").onclick = (e) => copyTicketNo(ticketNumber, e.target);
     }
   } catch {
     out.innerHTML = `<div class="alert-err">Unable to check status.</div>`;
@@ -570,12 +591,13 @@ async function render() {
           document.getElementById("ticket-output").innerHTML = `
             <div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;">
               <h3 style="margin:0;">⏳ Slip Under Review</h3>
-              <p style="margin:8px 0;">Ticket No: <b>${generatedTicket.ticketNumber}</b></p>
+              <p style="margin:8px 0;">Ticket No: <b id="ticket-no-text">${generatedTicket.ticketNumber}</b> <button id="copy-ticket-btn" type="button" style="margin-left:6px;padding:4px 10px;border-radius:8px;background:#22d3ee;color:#000;font-weight:700;border:none;cursor:pointer;">📋 Copy</button></p>
               <p style="margin:0;font-size:14px;">Admin will verify your payslip manually.<br/>Please check again in few minutes. Save your Ticket No!</p>
               <button id="check-status-btn" type="button" class="btn-primary" style="margin-top:14px;">Check Status</button>
             </div>
           `;
           document.getElementById("check-status-btn").onclick = () => checkStudentStatus(generatedTicket.ticketNumber);
+          document.getElementById("copy-ticket-btn").onclick = (e) => copyTicketNo(generatedTicket.ticketNumber, e.target);
           document.getElementById("check-ticket-input").value = generatedTicket.ticketNumber;
         }
       } catch {
