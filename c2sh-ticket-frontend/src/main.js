@@ -37,6 +37,7 @@ let slipMimeType = "";
 let scannerInstance = null;
 let lastScanned = { code: "", time: 0 };
 let pendingList = [];
+let scannerLocked = false;
 
 function applyTheme(mode) {
   document.body.classList.toggle("theme-light", mode === "light");
@@ -215,8 +216,8 @@ function initScanner() {
   const readerEl = document.getElementById("qr-reader");
   const resultEl = document.getElementById("scan-result");
   if (!readerEl || !resultEl) return;
-  // පරණ scanner එකක් තියෙනවා නම් clear කරලා අලුතෙන් පටන් ගන්නවා
   if (scannerInstance) return;
+  scannerLocked = false;
   scannerInstance = new Html5QrcodeScanner(
     "qr-reader",
     { fps: 10, qrbox: { width: 250, height: 250 } },
@@ -224,6 +225,7 @@ function initScanner() {
   );
   scannerInstance.render(
     async (decodedText) => {
+      if (scannerLocked) return;
       const now = Date.now();
       if (lastScanned.code === decodedText && now - lastScanned.time < 5000) {
         return;
@@ -238,6 +240,7 @@ function initScanner() {
 async function verifyCode(code) {
   const resultEl = document.getElementById("scan-result");
   if (!code || !code.trim() || !resultEl) return;
+  if (scannerLocked) return;
   resultEl.innerHTML = `<p class="font-mono-code" style="color:var(--cyan);font-size:13px;">Verifying ticket against C²SH Firestore records...</p>`;
   try {
     const res = await fetch(`${API_BASE}/api/tickets/scan`, {
@@ -255,9 +258,13 @@ async function verifyCode(code) {
     }
     const ok = data.status === "VERIFIED";
     const t = data.ticket;
-    // FIX: Allow වුනාම Camera එක නවත්තනවා, නැත්නම් ආයෙත් Scan වෙලා ALREADY_USED පෙන්නනවා
     if (ok) {
+      scannerLocked = true;
       await cleanupScanner();
+    } else {
+      // Deny වුනත් 5 sec lock කරනවා, නැත්නම් එකම QR එක දිගටම scan වෙලා spam වෙනවා
+      scannerLocked = true;
+      setTimeout(() => { scannerLocked = false; }, 5000);
     }
     resultEl.innerHTML = `
       <div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};">
@@ -291,10 +298,12 @@ async function verifyCode(code) {
     document.getElementById("scan-next-btn")?.addEventListener("click", async () => {
       resultEl.innerHTML = "";
       lastScanned = { code: "", time: 0 };
+      scannerLocked = false;
       await cleanupScanner();
       initScanner();
     });
   } catch {
+    scannerLocked = false;
     resultEl.innerHTML = `<div class="alert-err">Unable to connect to the server to verify the ticket.</div>`;
   }
 }
