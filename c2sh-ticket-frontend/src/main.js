@@ -704,9 +704,9 @@ async function render() {
         authSub.innerHTML = `
           <form id="forgot-password-form" class="form-grid">
             <div class="field-group field-full">
-              <label class="field-label">Admin Account Email</label>
-              <input name="email" type="email" class="input-control" placeholder="XXXX XXXX@gmail.com" value="${resetAdminEmail}" required />
-            </div>
+  <label class="field-label">Enter Your Private Email To Receive Code</label>
+  <input name="privateEmail" type="email" class="input-control" placeholder="Enter any Gmail / private mail" required />
+</div>
             <div class="field-group field-full" style="margin-top:4px;">
               <button type="submit" class="btn-primary">Send 6-Digit Reset Code</button>
             </div>
