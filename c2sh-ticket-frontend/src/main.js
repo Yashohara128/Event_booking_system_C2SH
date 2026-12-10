@@ -36,6 +36,7 @@ let slipFileName = "";
 let slipMimeType = "";
 let scannerInstance = null;
 let lastScanned = { code: "", time: 0 };
+let pendingList = [];
 
 function applyTheme(mode) {
   document.body.classList.toggle("theme-light", mode === "light");
@@ -285,19 +286,113 @@ async function verifyCode(code) {
   }
 }
 
+// ===== PENDING SYSTEM: Admin approve / reject =====
+async function loadPending() {
+  const listEl = document.getElementById("pending-list");
+  if (!listEl) return;
+  listEl.innerHTML = `<p>Loading pending slips...</p>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/pending`, { headers: { "x-admin-token": adminToken } });
+    const data = await res.json().catch(() => []);
+    pendingList = Array.isArray(data) ? data : [];
+    if (!pendingList.length) {
+      listEl.innerHTML = `<p>No pending slips. All clear! 🎉</p>`;
+      return;
+    }
+    listEl.innerHTML = pendingList.map(t => `
+      <div style="border:1.5px solid var(--border-subtle);padding:16px;border-radius:14px;margin-bottom:14px;background:var(--bg-input);">
+        <p style="margin:0;"><b>${t.studentName}</b> - ${t.studentId} - ${t.faculty}</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin:4px 0;">Ticket: ${t.ticketNumber} | Phone: ${t.phoneNo} | Mail: ${t.studentMail} | Slip: ${t.slipFileName || ""}</p>
+        ${t.slipMimeType === "application/pdf"
+          ? `<a href="${t.slipUrl}" target="_blank" style="color:var(--cyan);">Open Slip PDF</a>`
+          : `<img src="${t.slipUrl}" style="width:100%;max-width:420px;border-radius:10px;margin-top:8px;border:1px solid var(--border-subtle);" />`
+        }
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;">✅ Approve</button>
+          <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;">❌ Reject</button>
+        </div>
+      </div>
+    `).join("");
+    listEl.querySelectorAll("[data-approve]").forEach(btn => {
+      btn.onclick = () => approveTicket(btn.getAttribute("data-approve"));
+    });
+    listEl.querySelectorAll("[data-reject]").forEach(btn => {
+      btn.onclick = () => rejectTicket(btn.getAttribute("data-reject"));
+    });
+  } catch {
+    listEl.innerHTML = `<div class="alert-err">Failed to load pending slips.</div>`;
+  }
+}
+
+async function approveTicket(ticketNumber) {
+  const res = await fetch(`${API_BASE}/api/admin/approve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-admin-token": adminToken },
+    body: JSON.stringify({ ticketNumber }),
+  });
+  if (res.ok) {
+    document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Approved ${ticketNumber} ✅ Student can now see QR.</div>`;
+    loadPending();
+  } else {
+    document.getElementById("msg-box").innerHTML = `<div class="alert-err">Approve failed.</div>`;
+  }
+}
+
+async function rejectTicket(ticketNumber) {
+  const reason = prompt("Reject reason?", "Invalid slip") || "Invalid slip";
+  const res = await fetch(`${API_BASE}/api/admin/reject`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-admin-token": adminToken },
+    body: JSON.stringify({ ticketNumber, reason }),
+  });
+  if (res.ok) {
+    document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Rejected ${ticketNumber} ❌</div>`;
+    loadPending();
+  } else {
+    document.getElementById("msg-box").innerHTML = `<div class="alert-err">Reject failed.</div>`;
+  }
+}
+
+async function checkStudentStatus(ticketNumber) {
+  const out = document.getElementById("ticket-output");
+  try {
+    const res = await fetch(`${API_BASE}/api/tickets/${ticketNumber}`);
+    const data = await res.json().catch(() => ({}));
+    if (data.status === "APPROVED" || data.qrImage) {
+      generatedTicket = data;
+      qrImageData = data.qrImage;
+      out.innerHTML = `
+        <div class="pass-preview">
+          <span class="font-mono-code" style="font-size:12px;color:var(--emerald);font-weight:700;">PASS APPROVED • ${data.ticketNumber}</span>
+          <div style="text-align:center;margin:18px 0;">
+            <img src="${qrImageData}" alt="QR Code" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:14px;display:inline-block;" />
+          </div>
+          <div class="details-grid">
+            <div class="detail-item"><span>Student Name</span><strong>${data.studentName}</strong></div>
+            <div class="detail-item"><span>Student ID</span><strong>${data.studentId}</strong></div>
+            <div class="detail-item"><span>Faculty</span><strong>${data.faculty}</strong></div>
+          </div>
+          <button id="download-btn" type="button" class="btn-primary" style="margin-top:18px;">Download QR Ticket Card (PNG)</button>
+        </div>`;
+      document.getElementById("download-btn").onclick = downloadTicketCard;
+    } else if (data.status === "REJECTED") {
+      out.innerHTML = `<div class="alert-err">❌ Slip Rejected: ${data.rejectReason || "Invalid slip"}. Please upload correct slip again.</div>`;
+    } else {
+      out.innerHTML = `<div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;"><h3>⏳ Slip Under Review</h3><p>Ticket: <b>${ticketNumber}</b></p><p>Admin will verify your payslip manually.</p><button id="check-again-btn" type="button" class="btn-primary" style="margin-top:12px;">Check Status Again</button></div>`;
+      document.getElementById("check-again-btn").onclick = () => checkStudentStatus(ticketNumber);
+    }
+  } catch {
+    out.innerHTML = `<div class="alert-err">Unable to check status.</div>`;
+  }
+}
+
 async function render() {
   await cleanupScanner();
   applyTheme(themeMode);
   const isAdminView = viewMode !== "student";
   app.innerHTML = `
     <div id="campus-bg-wrap" class="bg-campus-layer">
-      <img
-        alt="Horizon Campus"
-        class="bg-campus-img"
-        data-candidates="${CAMPUS_CANDIDATES.join(",")}"
-        data-fallback="#campus-bg-wrap"
-        data-display="block"
-      />
+      <img alt="Horizon Campus" class="bg-campus-img" data-candidates="${CAMPUS_CANDIDATES.join(",")}" data-fallback="#campus-bg-wrap" data-display="block" />
     </div>
     <div class="bg-campus-scrim"></div>
     <div class="bg-grid-layer"></div>
@@ -305,69 +400,31 @@ async function render() {
       <div class="main-card">
         <header class="topbar">
           <div class="brand-lockup">
-            <img
-              id="header-c2sh-logo"
-              alt="C²SH Logo"
-              class="header-logo-img"
-              data-candidates="${LOGO_CANDIDATES.join(",")}"
-              data-fallback="#header-c2sh-fallback"
-              data-display="grid"
-            />
+            <img id="header-c2sh-logo" alt="C²SH Logo" class="header-logo-img" data-candidates="${LOGO_CANDIDATES.join(",")}" data-fallback="#header-c2sh-fallback" data-display="grid" />
             <div id="header-c2sh-fallback" class="shield-badge" data-display="grid" style="display:none;">C²SH</div>
             <div>
-              <div class="font-mono-code" style="font-size:11px;color:var(--cyan);letter-spacing:0.1em;font-weight:600;">
-                HORIZON CAMPUS • COMMUNITY OF CYBERSECURITY
-              </div>
-              <h1 class="font-display" style="margin:2px 0 0 0;font-size:21px;font-weight:700;">
-                Event Ticket Booking & QR Pass System
-              </h1>
+              <div class="font-mono-code" style="font-size:11px;color:var(--cyan);letter-spacing:0.1em;font-weight:600;">HORIZON CAMPUS • COMMUNITY OF CYBERSECURITY</div>
+              <h1 class="font-display" style="margin:2px 0 0 0;font-size:21px;font-weight:700;">Event Ticket Booking & QR Pass System</h1>
             </div>
           </div>
           <div class="header-actions">
-            <button id="theme-toggle-btn" type="button" class="theme-toggle-btn" title="Switch Dark / Light Mode">
-              ${themeMode === "dark" ? "☀ Light Mode" : "🌙 Dark Mode"}
-            </button>
-            <div class="status-pill">
-              <span class="status-dot"></span>
-              ${isAdminView ? "Admin Console" : "Auto-QR Active"}
-            </div>
-            ${
-              viewMode === "admin_panel" && adminToken
-                ? `<button id="logout-btn" type="button" class="btn-logout">Logout</button>`
-                : ""
-            }
+            <button id="theme-toggle-btn" type="button" class="theme-toggle-btn" title="Switch Dark / Light Mode">${themeMode === "dark" ? "☀ Light Mode" : "🌙 Dark Mode"}</button>
+            <div class="status-pill"><span class="status-dot"></span>${isAdminView ? "Admin Console" : "Manual Verify Active"}</div>
+            ${viewMode === "admin_panel" && adminToken ? `<button id="logout-btn" type="button" class="btn-logout">Logout</button>` : ""}
           </div>
         </header>
         <div class="hero-strip">
           <div>
-            <div class="hero-title">
-              ${
-                isAdminView
-                  ? "C²SH Gate Verification & Physical Pass Management"
-                  : "Register your student details & bank transfer slip to receive your instant QR pass."
-              }
-            </div>
-            <div class="hero-subtitle">
-              ${
-                isAdminView
-                  ? "Authenticated admin actions automatically lock scanned QR tickets in Firestore."
-                  : "Single-use QR verification is handled automatically at the entrance."
-              }
-            </div>
+            <div class="hero-title">${isAdminView ? "C²SH Gate Verification & Physical Pass Management" : "Register your student details & bank transfer slip. Admin will verify & approve your QR pass."}</div>
+            <div class="hero-subtitle">${isAdminView ? "Authenticated admin actions automatically lock scanned QR tickets in Firestore." : "Your slip will be manually verified by Admin. QR appears only after approval."}</div>
           </div>
-          <span class="font-mono-code role-badge">
-            ${isAdminView ? "ROLE: ADMIN" : "PASS: STUDENT"}
-          </span>
+          <span class="font-mono-code role-badge">${isAdminView ? "ROLE: ADMIN" : "PASS: STUDENT"}</span>
         </div>
         <div id="msg-box"></div>
         <div id="main-content"></div>
         <footer class="footer-bar">
           <span>Community of Cybersecurity (C²SH) • Horizon Campus</span>
-          ${
-            viewMode === "student"
-              ? `<button id="open-admin-btn" type="button" class="link-subtle">Admin Team Portal</button>`
-              : `<button id="back-student-btn" type="button" class="link-subtle" style="color:var(--accent-link);">← Back to Student Pass Form</button>`
-          }
+          ${viewMode === "student" ? `<button id="open-admin-btn" type="button" class="link-subtle">Admin Team Portal</button>` : `<button id="back-student-btn" type="button" class="link-subtle" style="color:var(--accent-link);">← Back to Student Pass Form</button>`}
         </footer>
       </div>
     </div>
@@ -396,30 +453,12 @@ async function render() {
   if (viewMode === "student") {
     mainContent.innerHTML = `
       <form id="reg-form" class="form-grid">
-        <div class="field-group">
-          <label class="field-label">Student Name</label>
-          <input name="studentName" class="input-control" placeholder="Full Name" required />
-        </div>
-        <div class="field-group">
-          <label class="field-label">Student ID</label>
-          <input name="studentId" class="input-control" placeholder="e.g. ITBNM-XXXX-XXXX" required />
-        </div>
-        <div class="field-group field-full">
-          <label class="field-label">Faculty</label>
-          <input name="faculty" class="input-control" placeholder="e.g. Faculty of Computing" required />
-        </div>
-        <div class="field-group">
-          <label class="field-label">Student Mail</label>
-          <input type="email" name="studentMail" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required />
-        </div>
-        <div class="field-group">
-          <label class="field-label">Phone No</label>
-          <input name="phoneNo" class="input-control" placeholder="0771234567" required />
-        </div>
-        <div class="field-group field-full">
-          <label class="field-label">Personal Mail</label>
-          <input type="email" name="personalMail" class="input-control" placeholder="name@gmail.com" required />
-        </div>
+        <div class="field-group"><label class="field-label">Student Name</label><input name="studentName" class="input-control" placeholder="Full Name" required /></div>
+        <div class="field-group"><label class="field-label">Student ID</label><input name="studentId" class="input-control" placeholder="e.g. ITBNM-XXXX-XXXX" required /></div>
+        <div class="field-group field-full"><label class="field-label">Faculty</label><input name="faculty" class="input-control" placeholder="e.g. Faculty of Computing" required /></div>
+        <div class="field-group"><label class="field-label">Student Mail</label><input type="email" name="studentMail" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
+        <div class="field-group"><label class="field-label">Phone No</label><input name="phoneNo" class="input-control" placeholder="0771234567" required /></div>
+        <div class="field-group field-full"><label class="field-label">Personal Mail</label><input type="email" name="personalMail" class="input-control" placeholder="name@gmail.com" required /></div>
         <div class="field-group field-full">
           <label class="field-label">Bank Transfer Slip (JPG, JPEG, PNG, PDF)</label>
           <div class="upload-zone">
@@ -428,9 +467,7 @@ async function render() {
             <div id="slip-file-info" class="font-mono-code" style="display:none;margin-top:8px;font-size:12px;color:var(--emerald);"></div>
           </div>
         </div>
-        <div class="field-full" style="margin-top:4px;">
-          <button id="reg-submit" type="submit" class="btn-primary">Generate Entry QR Pass</button>
-        </div>
+        <div class="field-full" style="margin-top:4px;"><button id="reg-submit" type="submit" class="btn-primary">Submit Slip for Verification</button></div>
       </form>
       <div id="ticket-output"></div>
     `;
@@ -474,7 +511,7 @@ async function render() {
       }
       const submitBtn = document.getElementById("reg-submit");
       submitBtn.disabled = true;
-      submitBtn.textContent = "Generating Secure QR Pass...";
+      submitBtn.textContent = "Submitting Slip...";
       try {
         const res = await fetch(`${API_BASE}/api/tickets/register`, {
           method: "POST",
@@ -483,49 +520,30 @@ async function render() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed to generate pass."}</div>`;
+          msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed to submit slip."}</div>`;
         } else {
           generatedTicket = data.ticket;
-          qrImageData = data.qrImage;
+          qrImageData = "";
           document.getElementById("ticket-output").innerHTML = `
-            <div class="pass-preview">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                <span class="font-mono-code" style="font-size:12px;color:var(--emerald);font-weight:700;">
-                  PASS ISSUED • ${generatedTicket.ticketNumber}
-                </span>
-                <span style="font-size:12px;color:var(--text-secondary);">C²SH Event Pass</span>
-              </div>
-              <div style="text-align:center;margin:18px 0;">
-                <img src="${qrImageData}" alt="QR Code" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:14px;display:inline-block;" />
-              </div>
-              <div class="details-grid">
-                <div class="detail-item"><span>Student Name</span><strong>${generatedTicket.studentName}</strong></div>
-                <div class="detail-item"><span>Student ID</span><strong>${generatedTicket.studentId}</strong></div>
-                <div class="detail-item"><span>Faculty</span><strong>${generatedTicket.faculty}</strong></div>
-                <div class="detail-item"><span>Phone No</span><strong>${generatedTicket.phoneNo}</strong></div>
-                <div class="detail-item"><span>Student Mail</span><strong>${generatedTicket.studentMail}</strong></div>
-                <div class="detail-item"><span>Personal Mail</span><strong>${generatedTicket.personalMail}</strong></div>
-              </div>
-              <button id="download-btn" type="button" class="btn-primary" style="margin-top:18px;">
-                Download QR Ticket Card (PNG)
-              </button>
+            <div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;">
+              <h3 style="margin:0;">⏳ Slip Under Review</h3>
+              <p style="margin:8px 0;">Ticket No: <b>${generatedTicket.ticketNumber}</b></p>
+              <p style="margin:0;font-size:14px;">Admin will verify your payslip manually.<br/>Please check again in few minutes. Save your Ticket No!</p>
+              <button id="check-status-btn" type="button" class="btn-primary" style="margin-top:14px;">Check Status</button>
             </div>
           `;
-          document.getElementById("download-btn").onclick = downloadTicketCard;
+          document.getElementById("check-status-btn").onclick = () => checkStudentStatus(generatedTicket.ticketNumber);
         }
       } catch {
         msgBox.innerHTML = `<div class="alert-err">Unable to connect to the backend server.</div>`;
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = "Generate Entry QR Pass";
+        submitBtn.textContent = "Submit Slip for Verification";
       }
     });
   } else if (viewMode === "admin_auth") {
     mainContent.innerHTML = `
-      <div class="operator-bar" style="margin-bottom:14px;">
-        <span>C²SH Gate Team Access</span>
-        <span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">REGISTER FIRST • APPROVED TEAM EMAILS</span>
-      </div>
+      <div class="operator-bar" style="margin-bottom:14px;"><span>C²SH Gate Team Access</span><span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">REGISTER FIRST • APPROVED TEAM EMAILS</span></div>
       <div class="seg-tabs">
         <button id="atab-register" type="button" class="seg-btn ${authSubTab === "register" ? "active" : ""}">Register Account</button>
         <button id="atab-login" type="button" class="seg-btn ${authSubTab === "login" ? "active" : ""}">Login</button>
@@ -533,38 +551,17 @@ async function render() {
       </div>
       <div id="auth-subcontent"></div>
     `;
-    document.getElementById("atab-register").onclick = () => {
-      authSubTab = "register";
-      render();
-    };
-    document.getElementById("atab-login").onclick = () => {
-      authSubTab = "login";
-      render();
-    };
-    document.getElementById("atab-reset").onclick = () => {
-      authSubTab = "reset";
-      resetStep = "request";
-      render();
-    };
+    document.getElementById("atab-register").onclick = () => { authSubTab = "register"; render(); };
+    document.getElementById("atab-login").onclick = () => { authSubTab = "login"; render(); };
+    document.getElementById("atab-reset").onclick = () => { authSubTab = "reset"; resetStep = "request"; render(); };
     const authSub = document.getElementById("auth-subcontent");
     if (authSubTab === "register") {
       authSub.innerHTML = `
         <form id="admin-register-form" class="form-grid">
-          <div class="field-group field-full">
-            <label class="field-label">Full Name</label>
-            <input name="name" class="input-control" placeholder="Full Name" required />
-          </div>
-          <div class="field-group field-full">
-            <label class="field-label">Admin Email</label>
-            <input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required />
-          </div>
-          <div class="field-group field-full">
-            <label class="field-label">Create Password</label>
-            <input name="password" type="password" class="input-control" placeholder="Create Password (min 6 chars)" minlength="6" required />
-          </div>
-          <div class="field-group field-full" style="margin-top:4px;">
-            <button type="submit" class="btn-primary">Create Admin Account</button>
-          </div>
+          <div class="field-group field-full"><label class="field-label">Full Name</label><input name="name" class="input-control" placeholder="Full Name" required /></div>
+          <div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
+          <div class="field-group field-full"><label class="field-label">Create Password</label><input name="password" type="password" class="input-control" placeholder="Create Password (min 6 chars)" minlength="6" required /></div>
+          <div class="field-group field-full" style="margin-top:4px;"><button type="submit" class="btn-primary">Create Admin Account</button></div>
         </form>
       `;
       document.getElementById("admin-register-form").addEventListener("submit", async (e) => {
@@ -575,11 +572,7 @@ async function render() {
           const res = await fetch(`${API_BASE}/api/admin/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: fd.get("name"),
-              email: fd.get("email"),
-              password: fd.get("password"),
-            }),
+            body: JSON.stringify({ name: fd.get("name"), email: fd.get("email"), password: fd.get("password") }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
@@ -596,17 +589,9 @@ async function render() {
     } else if (authSubTab === "login") {
       authSub.innerHTML = `
         <form id="admin-login-form" class="form-grid">
-          <div class="field-group field-full">
-            <label class="field-label">Admin Email</label>
-            <input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required />
-          </div>
-          <div class="field-group field-full">
-            <label class="field-label">Password</label>
-            <input name="password" type="password" class="input-control" placeholder="Enter your password" required />
-          </div>
-          <div class="field-group field-full" style="margin-top:4px;">
-            <button type="submit" class="btn-primary">Login to Scanner Console</button>
-          </div>
+          <div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
+          <div class="field-group field-full"><label class="field-label">Password</label><input name="password" type="password" class="input-control" placeholder="Enter your password" required /></div>
+          <div class="field-group field-full" style="margin-top:4px;"><button type="submit" class="btn-primary">Login to Scanner Console</button></div>
         </form>
       `;
       document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
@@ -617,10 +602,7 @@ async function render() {
           const res = await fetch(`${API_BASE}/api/admin/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: fd.get("email"),
-              password: fd.get("password"),
-            }),
+            body: JSON.stringify({ email: fd.get("email"), password: fd.get("password") }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
@@ -641,13 +623,8 @@ async function render() {
       if (resetStep === "request") {
         authSub.innerHTML = `
           <form id="forgot-password-form" class="form-grid">
-            <div class="field-group field-full">
-              <label class="field-label">Enter Your Private Email To Receive Code</label>
-              <input name="privateEmail" type="email" class="input-control" placeholder="Enter any Gmail / private mail" required />
-            </div>
-            <div class="field-group field-full" style="margin-top:4px;">
-              <button type="submit" class="btn-primary">Send 6-Digit Reset Code</button>
-            </div>
+            <div class="field-group field-full"><label class="field-label">Enter Your Private Email To Receive Code</label><input name="privateEmail" type="email" class="input-control" placeholder="Enter any Gmail / private mail" required /></div>
+            <div class="field-group field-full" style="margin-top:4px;"><button type="submit" class="btn-primary">Send 6-Digit Reset Code</button></div>
           </form>
         `;
         document.getElementById("forgot-password-form").addEventListener("submit", async (e) => {
@@ -684,30 +661,14 @@ async function render() {
         authSub.innerHTML = `
           <form id="reset-password-form" class="form-grid">
             <p style="font-size:13px;color:var(--text-secondary);margin:0;">Code sent to: <strong style="color:var(--emerald);">${resetPrivateEmail}</strong></p>
-            <div class="field-group field-full">
-              <label class="field-label">Admin Account Email (Campus Mail)</label>
-              <input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required />
-            </div>
-            <div class="field-group field-full">
-              <label class="field-label">6-Digit Reset Code</label>
-              <input name="code" class="input-control" placeholder="6-Digit Reset Code" maxlength="6" required />
-            </div>
-            <div class="field-group field-full">
-              <label class="field-label">New Password</label>
-              <input name="newPassword" type="password" class="input-control" placeholder="New Password (min 6 chars)" minlength="6" required />
-            </div>
-            <div class="field-group field-full" style="margin-top:4px;">
-              <button type="submit" class="btn-primary">Update Password</button>
-            </div>
-            <div class="field-group field-full">
-              <button id="back-to-code-request" type="button" class="link-subtle">← Resend / Change Recipient Email</button>
-            </div>
+            <div class="field-group field-full"><label class="field-label">Admin Account Email (Campus Mail)</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
+            <div class="field-group field-full"><label class="field-label">6-Digit Reset Code</label><input name="code" class="input-control" placeholder="6-Digit Reset Code" maxlength="6" required /></div>
+            <div class="field-group field-full"><label class="field-label">New Password</label><input name="newPassword" type="password" class="input-control" placeholder="New Password (min 6 chars)" minlength="6" required /></div>
+            <div class="field-group field-full" style="margin-top:4px;"><button type="submit" class="btn-primary">Update Password</button></div>
+            <div class="field-group field-full"><button id="back-to-code-request" type="button" class="link-subtle">← Resend / Change Recipient Email</button></div>
           </form>
         `;
-        document.getElementById("back-to-code-request").onclick = () => {
-          resetStep = "request";
-          render();
-        };
+        document.getElementById("back-to-code-request").onclick = () => { resetStep = "request"; render(); };
         document.getElementById("reset-password-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           msgBox.innerHTML = "";
@@ -716,12 +677,7 @@ async function render() {
             const res = await fetch(`${API_BASE}/api/admin/reset-password`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                email: fd.get("email"),
-                privateEmail: resetPrivateEmail,
-                code: fd.get("code"),
-                newPassword: fd.get("newPassword"),
-              }),
+              body: JSON.stringify({ email: fd.get("email"), privateEmail: resetPrivateEmail, code: fd.get("code"), newPassword: fd.get("newPassword") }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -741,48 +697,28 @@ async function render() {
     }
   } else if (viewMode === "admin_panel") {
     mainContent.innerHTML = `
-      <div class="operator-bar">
-        <span>Operator: <strong style="color:var(--emerald);">${currentAdmin?.name || "C²SH Admin"}</strong></span>
-        <span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">${currentAdmin?.email || ""}</span>
-      </div>
+      <div class="operator-bar"><span>Operator: <strong style="color:var(--emerald);">${currentAdmin?.name || "C²SH Admin"}</strong></span><span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">${currentAdmin?.email || ""}</span></div>
       <div class="seg-tabs">
         <button id="atab-scan" type="button" class="seg-btn ${adminTab === "scan" ? "active" : ""}">Entrance Scanner</button>
+        <button id="atab-pending" type="button" class="seg-btn ${adminTab === "pending" ? "active" : ""}">Pending Slips</button>
         <button id="atab-phys" type="button" class="seg-btn ${adminTab === "physical" ? "active" : ""}">Physical QR Bulk</button>
       </div>
       <div id="admin-subcontent"></div>
     `;
-    document.getElementById("atab-scan").onclick = () => {
-      adminTab = "scan";
-      render();
-    };
-    document.getElementById("atab-phys").onclick = () => {
-      adminTab = "physical";
-      render();
-    };
+    document.getElementById("atab-scan").onclick = () => { adminTab = "scan"; render(); };
+    document.getElementById("atab-pending").onclick = () => { adminTab = "pending"; render(); };
+    document.getElementById("atab-phys").onclick = () => { adminTab = "physical"; render(); };
     const sub = document.getElementById("admin-subcontent");
     if (adminTab === "scan") {
       sub.innerHTML = `
         <div class="form-grid" style="margin-bottom:16px;">
-          <div class="field-group">
-            <label class="field-label">Scan QR Image File</label>
-            <div class="upload-zone" style="padding:12px;">
-              <input id="qr-file-input" type="file" accept="image/*" class="file-input-control" style="font-size:12.5px;width:100%;" />
-            </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label">Manual Ticket Code Lookup</label>
-            <div style="display:flex;gap:8px;">
-              <input id="manual-code-input" class="input-control" placeholder="Paste TKT-... code" />
-              <button id="manual-verify-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Verify</button>
-            </div>
-          </div>
+          <div class="field-group"><label class="field-label">Scan QR Image File</label><div class="upload-zone" style="padding:12px;"><input id="qr-file-input" type="file" accept="image/*" class="file-input-control" style="font-size:12.5px;width:100%;" /></div></div>
+          <div class="field-group"><label class="field-label">Manual Ticket Code Lookup</label><div style="display:flex;gap:8px;"><input id="manual-code-input" class="input-control" placeholder="Paste TKT-... code" /><button id="manual-verify-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Verify</button></div></div>
         </div>
         <div id="qr-reader" style="margin-bottom:16px;"></div>
         <div id="scan-result"></div>
       `;
-      document.getElementById("manual-verify-btn").onclick = () => {
-        verifyCode(document.getElementById("manual-code-input").value);
-      };
+      document.getElementById("manual-verify-btn").onclick = () => { verifyCode(document.getElementById("manual-code-input").value); };
       document.getElementById("qr-file-input").addEventListener("change", async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -798,16 +734,21 @@ async function render() {
         }
       });
       initScanner();
+    } else if (adminTab === "pending") {
+      sub.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3 style="margin:0;">Pending Slips - Manual Verification</h3>
+          <button id="refresh-pending-btn" type="button" class="btn-primary" style="width:auto;padding:8px 14px;">Refresh</button>
+        </div>
+        <div id="pending-list"></div>
+      `;
+      document.getElementById("refresh-pending-btn").onclick = loadPending;
+      loadPending();
     } else {
       sub.innerHTML = `
         <form id="phys-form" class="form-grid">
-          <div class="field-group field-full">
-            <label class="field-label">Number of Physical Ticket QRs to Generate (1 – 1000)</label>
-            <input id="phys-count" type="number" min="1" max="1000" value="25" class="input-control" required />
-          </div>
-          <div class="field-group field-full" style="margin-top:4px;">
-            <button id="phys-btn" type="submit" class="btn-primary">Generate & Download ZIP</button>
-          </div>
+          <div class="field-group field-full"><label class="field-label">Number of Physical Ticket QRs to Generate (1 – 1000)</label><input id="phys-count" type="number" min="1" max="1000" value="25" class="input-control" required /></div>
+          <div class="field-group field-full" style="margin-top:4px;"><button id="phys-btn" type="submit" class="btn-primary">Generate & Download ZIP</button></div>
         </form>
       `;
       document.getElementById("phys-form").addEventListener("submit", async (e) => {
@@ -820,10 +761,7 @@ async function render() {
         try {
           const res = await fetch(`${API_BASE}/api/tickets/physical-bulk`, {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-admin-token": adminToken,
-            },
+            headers: { "Content-Type": "application/json", "x-admin-token": adminToken },
             body: JSON.stringify({ count }),
           });
           if (!res.ok) {
