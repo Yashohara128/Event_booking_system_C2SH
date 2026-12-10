@@ -410,9 +410,6 @@ async function rejectTicket(ticketNumber) {
   }
 }
 
-// ============================================================
-// ADMIN STATS - Firestore එකේ කීයක් තියෙනවද බලන්න
-// ============================================================
 async function loadAdminStats() {
   const statsEl = document.getElementById("admin-stats-box");
   if (!statsEl) return;
@@ -437,29 +434,22 @@ async function loadAdminStats() {
   }
 }
 
-// ============================================================
-// DANGER: DATABASE RESET - 2 පාරක් Confirm + RESET Type කරන්න ඕන
-// ============================================================
 async function handleResetDatabase() {
   const msgBox = document.getElementById("msg-box");
-
   const first = confirm(
-    "⚠️ WARNING! Tickets + Slips + Physical QR ඔක්කොම Delete වෙනවා! Continue ද?"
+    "⚠️ WARNING! All Tickets + Slips + Physical QRs will be deleted! Continue?"
   );
   if (!first) return;
-
-  const typed = prompt('Confirm කරන්න, "RESET" කියලා Type කරන්න:');
+  const typed = prompt('To confirm, type "RESET":');
   if (typed !== "RESET") {
-    alert("Reset Cancelled. RESET කියලා Type කලේ නෑ.");
+    alert("Reset Cancelled. You did not type RESET.");
     return;
   }
-
   const btn = document.getElementById("reset-db-btn");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "Deleting... Wait...";
+    btn.textContent = "Deleting... Please wait...";
   }
-
   try {
     const res = await fetch(`${API_BASE}/api/admin/reset-database`, {
       method: "POST",
@@ -818,7 +808,7 @@ async function render() {
             <div class="field-group field-full"><label class="field-label">Enter Your Campus Mail</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
             <div class="field-group field-full" style="margin-top:4px;"><button type="submit" class="btn-primary">Send 6-Digit Reset Code To Private Gmail</button></div>
           </form>
-          <p style="font-size:12px;color:var(--text-secondary);">Code යන්නේ Register වෙලා තියෙන Private Gmail එකට විතරයි.</p>
+          <p style="font-size:12px;color:var(--text-secondary);">Code will be sent only to your registered Private Gmail.</p>
         `;
         document.getElementById("forgot-password-form").addEventListener("submit", async (e) => {
           e.preventDefault();
@@ -1048,9 +1038,9 @@ async function render() {
       sub.innerHTML = `
         <div style="margin:12px 0;padding:20px;border:1.5px solid rgba(244,63,94,0.6);border-radius:14px;background:rgba(244,63,94,0.08);">
           <h3 style="margin:0 0 6px 0;color:#fda4af;">⚠️ Danger Zone - Reset Database</h3>
-          <p style="margin:0 0 6px 0;font-size:14px;">Event එක ඉවර වුනාම Firestore Free කරන්න, Tickets + Physical QR + Slips + Reset Codes ඔක්කොම Delete වෙනවා.</p>
-          <p style="margin:0 0 14px 0;font-size:13px;color:var(--text-secondary);">Admin Accounts Delete වෙන්නේ නෑ. Next Event එකට ඒ Admin ලම Use කරන්න පුලුවන්.</p>
-          <p style="margin:0 0 14px 0;font-size:13px;color:#fda4af;font-weight:600;">මේක Undo කරන්න බෑ! Reset කරන්න කලින් හොඳට හිතන්න.</p>
+          <p style="margin:0 0 6px 0;font-size:14px;">After the event, use this to free Firestore space. All Tickets + Physical QRs + Slips + Reset Codes will be deleted.</p>
+          <p style="margin:0 0 14px 0;font-size:13px;color:var(--text-secondary);">Admin accounts will NOT be deleted. The same admins can be used for the next event.</p>
+          <p style="margin:0 0 14px 0;font-size:13px;color:#fda4af;font-weight:600;">This action cannot be undone! Please think carefully before resetting.</p>
           <button id="reset-db-btn" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:12px 20px;">🗑️ Reset Database</button>
           <p id="reset-db-info" style="font-size:12px;color:var(--text-secondary);margin:10px 0 0 0;"></p>
         </div>
