@@ -559,7 +559,7 @@ body {
 }
 
 /* ============================================================ */
-/* SEASONAL EFFECTS */
+/* SEASONAL EFFECTS - Professional Dots, No Emoji */
 /* ============================================================ */
 
 #seasonal-layer {
@@ -577,6 +577,7 @@ body {
   animation: season-fall linear infinite;
   opacity: 0.9;
   will-change: transform;
+  border-radius: 50%;
 }
 
 @keyframes season-fall {
@@ -608,10 +609,48 @@ body {
 }
 
 /* ============================================================ */
-/* NEW FIX - Mobile + PC Optimize + Payment Box + No Overflow   */
+/* PROFESSIONAL PAYMENT BOX - Light / Dark Both Work            */
+/* FIX: No hardcoded #fff, uses CSS variables                  */
 /* ============================================================ */
 
-/* Payment Box - PC 2 columns, Mobile 1 column */
+.pay-box {
+  margin-bottom: 18px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-hero);
+  background: var(--bg-panel);
+  box-shadow: var(--card-shadow);
+}
+
+.pay-box-header {
+  padding: 14px 18px;
+  background: linear-gradient(90deg, #0891b2, #22d3ee);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pay-box-header-title {
+  font-weight: 800;
+  font-size: 15px;
+  color: #031018;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pay-box-header-price {
+  font-size: 12px;
+  font-weight: 800;
+  color: #031018;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 .pay-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -619,10 +658,42 @@ body {
   padding: 18px;
 }
 
+.pay-card {
+  background: var(--bg-input);
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.pay-card-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pay-card-value {
+  font-weight: 700;
+  font-size: 15px;
+  margin-top: 4px;
+  color: var(--text-primary);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.pay-card-highlight {
+  background: rgba(34, 211, 238, 0.08);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
 .pay-acc-no {
   font-weight: 800;
-  font-size: 15px;
-  color: #fff;
+  font-size: 16px;
+  color: var(--text-primary);
   font-family: "JetBrains Mono", monospace;
   word-break: break-all;
   overflow-wrap: anywhere;
@@ -634,7 +705,49 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 6px;
+}
+
+.pay-note {
+  padding: 0 18px 16px 18px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.pay-note b {
+  color: var(--text-primary);
+}
+
+.pay-note .pay-amount {
+  color: var(--cyan);
+}
+
+/* Light Mode - Payment Box Fix */
+body.theme-light .pay-box {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+body.theme-light .pay-card {
+  background: #f8fafc;
+}
+
+body.theme-light .pay-card-highlight {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+body.theme-light .pay-acc-no {
+  color: #0f172a;
+}
+
+/* Professional SVG Icons */
+.icon-svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  vertical-align: middle;
 }
 
 /* Admin Stats Box */
@@ -690,7 +803,6 @@ body {
   .hero-title {
     font-size: 15px;
   }
-  /* Tabs - Scroll, No Overflow */
   .seg-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -706,7 +818,6 @@ body {
     font-size: 12.5px;
     padding: 10px 14px;
   }
-  /* Payment - 1 Column on Mobile */
   .pay-grid {
     grid-template-columns: 1fr !important;
     padding: 14px !important;
@@ -723,12 +834,10 @@ body {
     width: 100% !important;
     padding: 10px !important;
   }
-  /* Operator Bar - Email No Overflow */
   .operator-bar {
     flex-direction: column;
     align-items: flex-start;
   }
-  /* Stats - 2 Columns */
   #admin-stats-box {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
@@ -757,7 +866,7 @@ body {
   }
 }
 
-/* ===== PC - Over 900px - Smooth Center ===== */
+/* ===== PC - Over 900px ===== */
 @media (min-width: 901px) {
   .shell-wrap {
     padding: 36px 16px 48px;
