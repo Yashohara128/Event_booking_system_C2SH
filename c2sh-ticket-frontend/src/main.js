@@ -16,6 +16,15 @@ const PAYMENT_DETAILS = {
   amount: "Rs. 100.00",
 };
 
+// Professional SVG Icons - No Emoji
+const ICONS = {
+  card: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+  copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>',
+  shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  bank: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
+};
+
 let themeMode = localStorage.getItem("c2sh_theme_mode") || "dark";
 applyTheme(themeMode);
 const urlParams = new URLSearchParams(window.location.search);
@@ -49,13 +58,17 @@ function getCurrentSeason() {
   if (month === 4) return "sinhala-new-year";
   return "none";
 }
-function createFallingItem(layer, emojis, minSize, maxSize, minDuration, maxDuration) {
-  if (layer.children.length > 80) return;
+// Professional falling dots - No Emoji
+function createFallingDot(layer, color, minSize, maxSize, minDuration, maxDuration) {
+  if (layer.children.length > 60) return;
   const el = document.createElement("div");
   el.className = "season-flake";
-  el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
   el.style.left = Math.random() * 100 + "vw";
-  el.style.fontSize = (minSize + Math.random() * (maxSize - minSize)) + "px";
+  el.style.width = (minSize + Math.random() * (maxSize - minSize)) + "px";
+  el.style.height = el.style.width;
+  el.style.background = color;
+  el.style.borderRadius = "50%";
+  el.style.opacity = "0.7";
   el.style.animationDuration = (minDuration + Math.random() * (maxDuration - minDuration)) + "s";
   layer.appendChild(el);
   setTimeout(() => el.remove(), 11000);
@@ -70,7 +83,7 @@ function startSeasonalEffect() {
   layer.id = "seasonal-layer";
   document.body.appendChild(layer);
   if (season === "christmas") {
-    seasonalInterval = setInterval(() => { createFallingItem(layer, ["❄️", "❅", "✦", "•"], 10, 22, 6, 12); }, 450);
+    seasonalInterval = setInterval(() => { createFallingDot(layer, "#ffffff", 4, 10, 6, 12); }, 450);
   }
   if (season === "newyear") {
     seasonalInterval = setInterval(() => {
@@ -87,13 +100,13 @@ function startSeasonalEffect() {
     }, 1500);
   }
   if (season === "halloween") {
-    seasonalInterval = setInterval(() => { createFallingItem(layer, ["🍂", "🍁", "🎃", "🦇"], 16, 26, 6, 11); }, 600);
+    seasonalInterval = setInterval(() => { createFallingDot(layer, "#f59e0b", 5, 10, 6, 11); }, 600);
   }
   if (season === "valentine") {
-    seasonalInterval = setInterval(() => { createFallingItem(layer, ["❤️", "💖", "💕"], 14, 24, 6, 10); }, 600);
+    seasonalInterval = setInterval(() => { createFallingDot(layer, "#f43f5e", 5, 9, 6, 10); }, 600);
   }
   if (season === "sinhala-new-year") {
-    seasonalInterval = setInterval(() => { createFallingItem(layer, ["🌸", "🌼", "🌺", "✨"], 14, 24, 6, 10); }, 600);
+    seasonalInterval = setInterval(() => { createFallingDot(layer, "#fbbf24", 5, 9, 6, 10); }, 600);
   }
 }
 function applyTheme(mode) { document.body.classList.toggle("theme-light", mode === "light"); }
@@ -101,7 +114,7 @@ function toggleTheme() {
   themeMode = themeMode === "dark" ? "light" : "dark";
   localStorage.setItem("c2sh_theme_mode", themeMode); applyTheme(themeMode);
   const btn = document.getElementById("theme-toggle-btn");
-  if (btn) btn.textContent = themeMode === "dark" ? "☀ Light Mode" : "🌙 Dark Mode";
+  if (btn) btn.textContent = themeMode === "dark" ? "Light Mode" : "Dark Mode";
 }
 function loadImageWithFallback(candidates, onSuccess, onFail) {
   let idx = 0;
@@ -165,7 +178,7 @@ async function copyTicketNo(ticketNumber, btnEl) {
   try { await navigator.clipboard.writeText(ticketNumber); } catch {
     const ta = document.createElement("textarea"); ta.value = ticketNumber; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
   }
-  if (btnEl) { const old = btnEl.textContent; btnEl.textContent = "✅ Copied!"; setTimeout(() => { btnEl.textContent = old; }, 2000); }
+  if (btnEl) { const old = btnEl.innerHTML; btnEl.innerHTML = "Copied!"; setTimeout(() => { btnEl.innerHTML = old; }, 2000); }
   const checkInput = document.getElementById("check-ticket-input");
   if (checkInput) checkInput.value = ticketNumber;
 }
@@ -219,12 +232,12 @@ async function verifyCode(code) {
     resultEl.innerHTML = `
       <div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-          <h3 class="font-display" style="margin:0;font-size:17px;color:${ok ? "var(--emerald)" : "var(--rose)"};">${ok ? "✅ ENTRY ALLOWED • VERIFIED" : "ACCESS DENIED • " + (data.status || "INVALID")}</h3>
+          <h3 class="font-display" style="margin:0;font-size:17px;color:${ok ? "var(--emerald)" : "var(--rose)"};">${ok ? "ENTRY ALLOWED • VERIFIED" : "ACCESS DENIED • " + (data.status || "INVALID")}</h3>
           <span class="font-mono-code" style="font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-subtle);color:var(--text-secondary);">${t ? t.ticketNumber : "UNKNOWN"}</span>
         </div>
         <p style="margin:0 0 14px 0;font-size:14px;color:var(--text-primary);">${data.message || data.error || "Verification completed."}</p>
         ${t ? `<div class="details-grid"><div class="detail-item"><span>Student Name</span><strong>${t.studentName}</strong></div><div class="detail-item"><span>Student ID</span><strong>${t.studentId}</strong></div><div class="detail-item"><span>Faculty</span><strong>${t.faculty}</strong></div><div class="detail-item"><span>Ticket Type</span><strong style="text-transform:uppercase;">${t.type}</strong></div><div class="detail-item"><span>Student Mail</span><strong>${t.studentMail || "—"}</strong></div><div class="detail-item"><span>Phone No</span><strong>${t.phoneNo || "—"}</strong></div><div class="detail-item field-full"><span>Personal Mail</span><strong>${t.personalMail || "—"}</strong></div></div>` : ""}
-        <button id="scan-next-btn" type="button" class="btn-primary" style="margin-top:16px;">Scan Next Ticket →</button>
+        <button id="scan-next-btn" type="button" class="btn-primary" style="margin-top:16px;">Scan Next Ticket</button>
       </div>`;
     document.getElementById("scan-next-btn")?.addEventListener("click", async () => { resultEl.innerHTML = ""; lastScanned = { code: "", time: 0 }; scannerLocked = false; await cleanupScanner(); initScanner(); });
   } catch { scannerLocked = false; resultEl.innerHTML = `<div class="alert-err">Unable to connect to server.</div>`; }
@@ -235,15 +248,15 @@ async function loadPending() {
   try {
     const res = await fetch(`${API_BASE}/api/admin/pending`, { headers: { "x-admin-token": adminToken } });
     const data = await res.json().catch(() => []); pendingList = Array.isArray(data) ? data : [];
-    if (!pendingList.length) { listEl.innerHTML = `<p>No pending slips. All clear! 🎉</p>`; return; }
+    if (!pendingList.length) { listEl.innerHTML = `<p>No pending slips. All clear!</p>`; return; }
     listEl.innerHTML = pendingList.map((t) => `
       <div style="border:1.5px solid var(--border-subtle);padding:16px;border-radius:14px;margin-bottom:14px;background:var(--bg-input);">
         <p style="margin:0;overflow-wrap:anywhere;"><b>${t.studentName}</b> - ${t.studentId} - ${t.faculty}</p>
         <p style="font-size:13px;color:var(--text-secondary);margin:4px 0;overflow-wrap:anywhere;">Ticket: ${t.ticketNumber} | Phone: ${t.phoneNo} | Mail: ${t.studentMail} | Slip: ${t.slipFileName || ""}</p>
         ${t.slipMimeType === "application/pdf" ? `<a href="${t.slipUrl}" target="_blank" style="color:var(--cyan);">Open Slip PDF</a>` : `<img src="${t.slipUrl}" style="width:100%;max-width:420px;border-radius:10px;margin-top:8px;border:1px solid var(--border-subtle);" />`}
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
-          <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;width:auto;padding:10px 16px;">✅ Approve</button>
-          <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:10px 16px;">❌ Reject</button>
+          <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;width:auto;padding:10px 16px;">Approve</button>
+          <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:10px 16px;">Reject</button>
         </div>
       </div>`).join("");
     listEl.querySelectorAll("[data-approve]").forEach((btn) => { btn.onclick = () => approveTicket(btn.getAttribute("data-approve")); });
@@ -252,13 +265,13 @@ async function loadPending() {
 }
 async function approveTicket(ticketNumber) {
   const res = await fetch(`${API_BASE}/api/admin/approve`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify({ ticketNumber }) });
-  if (res.ok) { document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Approved ${ticketNumber} ✅</div>`; loadPending(); loadAdminStats(); }
+  if (res.ok) { document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Approved ${ticketNumber}</div>`; loadPending(); loadAdminStats(); }
   else document.getElementById("msg-box").innerHTML = `<div class="alert-err">Approve failed.</div>`;
 }
 async function rejectTicket(ticketNumber) {
   const reason = prompt("Reject reason?", "Invalid slip") || "Invalid slip";
   const res = await fetch(`${API_BASE}/api/admin/reject`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify({ ticketNumber, reason }) });
-  if (res.ok) { document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Rejected ${ticketNumber} ❌</div>`; loadPending(); loadAdminStats(); }
+  if (res.ok) { document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Rejected ${ticketNumber}</div>`; loadPending(); loadAdminStats(); }
   else document.getElementById("msg-box").innerHTML = `<div class="alert-err">Reject failed.</div>`;
 }
 async function loadAdminStats() {
@@ -267,7 +280,7 @@ async function loadAdminStats() {
     const res = await fetch(`${API_BASE}/api/admin/stats`, { headers: { "x-admin-token": adminToken } });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { statsEl.innerHTML = `<span style="color:var(--text-secondary);">Stats load failed</span>`; return; }
-    statsEl.innerHTML = `<span>🎫 Total: <b>${data.tickets || 0}</b></span><span>⏳ Pending: <b>${data.pending || 0}</b></span><span>✅ Approved: <b>${data.approved || 0}</b></span><span>🔐 Verified: <b>${data.verified || 0}</b></span><span>🧾 Physical: <b>${data.physical || 0}</b></span><span>💵 Physical IDs: <b>${data.physicalIds || 0}</b></span>`;
+    statsEl.innerHTML = `<span>Total: <b>${data.tickets || 0}</b></span><span>Pending: <b>${data.pending || 0}</b></span><span>Approved: <b>${data.approved || 0}</b></span><span>Verified: <b>${data.verified || 0}</b></span><span>Physical: <b>${data.physical || 0}</b></span><span>Physical IDs: <b>${data.physicalIds || 0}</b></span>`;
   } catch { statsEl.innerHTML = `<span>Stats unavailable</span>`; }
 }
 async function handleResetDatabase() {
@@ -281,7 +294,7 @@ async function handleResetDatabase() {
     if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Reset failed"}</div>`; return; }
     msgBox.innerHTML = `<div class="alert-ok">${data.message}</div>`; loadAdminStats(); if (adminTab === "pending") loadPending();
   } catch { msgBox.innerHTML = `<div class="alert-err">Reset failed.</div>`; }
-  finally { if (btn) { btn.disabled = false; btn.textContent = "🗑️ Reset Database"; } }
+  finally { if (btn) { btn.disabled = false; btn.textContent = "Reset Database"; } }
 }
 async function checkStudentStatus(ticketNumber) {
   const out = document.getElementById("ticket-output"); if (!out) return;
@@ -308,12 +321,12 @@ async function checkStudentStatus(ticketNumber) {
         </div>`;
       document.getElementById("download-btn").onclick = downloadTicketCard;
     } else if (data.status === "REJECTED") {
-      out.innerHTML = `<div class="alert-err">❌ Slip Rejected: ${data.rejectReason || "Invalid slip"}. Please upload correct slip again.</div>`;
+      out.innerHTML = `<div class="alert-err">Slip Rejected: ${data.rejectReason || "Invalid slip"}. Please upload correct slip again.</div>`;
     } else {
       out.innerHTML = `
         <div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;">
-          <h3>⏳ Slip Under Review</h3>
-          <p>Ticket: <b>${ticketNumber}</b> <button id="copy-ticket-btn-2" type="button" style="margin-left:6px;padding:4px 10px;border-radius:8px;background:#22d3ee;color:#000;font-weight:700;border:none;cursor:pointer;">📋 Copy</button></p>
+          <h3>Slip Under Review</h3>
+          <p>Ticket: <b>${ticketNumber}</b> <button id="copy-ticket-btn-2" type="button" style="margin-left:6px;padding:4px 10px;border-radius:8px;background:#22d3ee;color:#000;font-weight:700;border:none;cursor:pointer;">Copy</button></p>
           <p>Admin will verify your payslip manually.</p>
           <button id="check-again-btn" type="button" class="btn-primary" style="margin-top:12px;">Check Status Again</button>
         </div>`;
@@ -338,7 +351,7 @@ async function render() {
           <h1 class="font-display" style="margin:2px 0 0 0;font-size:21px;font-weight:700;">Event Ticket Booking & QR Pass System</h1></div>
         </div>
         <div class="header-actions">
-          <button id="theme-toggle-btn" type="button" class="theme-toggle-btn">${themeMode === "dark" ? "☀ Light Mode" : "🌙 Dark Mode"}</button>
+          <button id="theme-toggle-btn" type="button" class="theme-toggle-btn">${themeMode === "dark" ? "Light Mode" : "Dark Mode"}</button>
           <div class="status-pill"><span class="status-dot"></span>${isAdminView ? "Admin Console" : "Manual Verify Active"}</div>
           ${viewMode === "admin_panel" && adminToken ? `<button id="logout-btn" type="button" class="btn-logout">Logout</button>` : ""}
         </div>
@@ -348,7 +361,7 @@ async function render() {
       <span class="font-mono-code role-badge">${isAdminView ? "ROLE: ADMIN" : "PASS: STUDENT"}</span></div>
       <div id="msg-box"></div><div id="main-content"></div>
       <footer class="footer-bar"><span>Community of Cybersecurity (C²SH) • Horizon Campus</span>
-      ${viewMode === "student" ? `<button id="open-admin-btn" type="button" class="link-subtle">Admin Team Portal</button>` : `<button id="back-student-btn" type="button" class="link-subtle" style="color:var(--accent-link);">← Back to Student Pass Form</button>`}</footer>
+      ${viewMode === "student" ? `<button id="open-admin-btn" type="button" class="link-subtle">Admin Team Portal</button>` : `<button id="back-student-btn" type="button" class="link-subtle" style="color:var(--accent-link);">Back to Student Pass Form</button>`}</footer>
     </div></div>`;
   attachFallbackToDomImages();
   document.getElementById("theme-toggle-btn")?.addEventListener("click", toggleTheme);
@@ -358,57 +371,104 @@ async function render() {
   document.getElementById("logout-btn")?.addEventListener("click", () => { adminToken = ""; currentAdmin = null; sessionStorage.removeItem("c2sh_admin_token"); sessionStorage.removeItem("c2sh_admin_user"); viewMode = "admin_auth"; render(); });
 
   if (viewMode === "student") {
+    const isPhysical = paymentMode === "physical";
     mainContent.innerHTML = `
-      <div id="payment-box" style="margin-bottom:18px;padding:0;border-radius:16px;overflow:hidden;border:1.5px solid rgba(34,211,238,0.4);background:linear-gradient(135deg, #0b1220 0%, #082f49 100%);box-shadow:0 10px 30px rgba(0,0,0,0.3);">
-        <div style="padding:14px 18px;background:linear-gradient(90deg, #0891b2, #22d3ee);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <span style="font-weight:800;font-size:15px;color:#000;">💳 PAYMENT DETAILS</span>
-          <span style="font-size:12px;font-weight:800;color:#000;background:rgba(255,255,255,0.9);padding:5px 12px;border-radius:999px;">TICKET: ${PAYMENT_DETAILS.amount}</span>
+      <div class="pay-box">
+        <div class="pay-box-header">
+          <span class="pay-box-header-title">${ICONS.card} PAYMENT DETAILS</span>
+          <span class="pay-box-header-price">TICKET: ${PAYMENT_DETAILS.amount}</span>
         </div>
         <div class="pay-grid">
-          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">BANK NAME</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.bankName}</div></div>
-          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">BRANCH</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.branch}</div></div>
-          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">ACCOUNT NAME</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;word-break:break-word;">${PAYMENT_DETAILS.accountName}</div></div>
-          <div style="background:rgba(34,211,238,0.12);padding:12px 14px;border-radius:12px;border:1px solid rgba(34,211,238,0.45);"><div style="font-size:11px;color:#22d3ee;font-weight:700;">ACCOUNT NUMBER</div><div class="pay-acc-row"><span class="pay-acc-no">${PAYMENT_DETAILS.accountNumber}</span><button id="copy-acc-btn" type="button" style="background:#22d3ee;color:#000;border:none;padding:6px 12px;border-radius:8px;font-weight:800;cursor:pointer;font-size:12px;white-space:nowrap;">📋 Copy</button></div></div>
+          <div class="pay-card"><div class="pay-card-label">${ICONS.bank} Bank Name</div><div class="pay-card-value">${PAYMENT_DETAILS.bankName}</div></div>
+          <div class="pay-card"><div class="pay-card-label">Branch</div><div class="pay-card-value">${PAYMENT_DETAILS.branch}</div></div>
+          <div class="pay-card"><div class="pay-card-label">Account Name</div><div class="pay-card-value">${PAYMENT_DETAILS.accountName}</div></div>
+          <div class="pay-card pay-card-highlight"><div class="pay-card-label" style="color:var(--cyan);">Account Number</div><div class="pay-acc-row"><span class="pay-acc-no">${PAYMENT_DETAILS.accountNumber}</span><button id="copy-acc-btn" type="button" style="background:#22d3ee;color:#000;border:none;padding:6px 12px;border-radius:8px;font-weight:800;cursor:pointer;font-size:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;">${ICONS.copy} Copy</button></div></div>
         </div>
-        <div style="padding:0 18px 16px 18px;font-size:12.5px;color:#cbd5e1;line-height:1.6;">⚠️ <b style="color:#fff;">Important:</b> Transfer <b style="color:#22d3ee;">${PAYMENT_DETAILS.amount}</b> to above account & upload slip below. Use <b style="color:#fff;">Student ID</b> as remark.</div>
+        <div class="pay-note">Transfer <b class="pay-amount">${PAYMENT_DETAILS.amount}</b> to above account & upload slip below. Use <b>Student ID</b> as remark.</div>
       </div>
+
       <div class="seg-tabs" style="margin-bottom:14px;">
-        <button id="pay-online-btn" type="button" class="seg-btn ${paymentMode === "online" ? "active" : ""}">💳 Online Payment</button>
-        <button id="pay-physical-btn" type="button" class="seg-btn ${paymentMode === "physical" ? "active" : ""}">💵 Physical / Cash Payment</button>
+        <button id="pay-online-btn" type="button" class="seg-btn ${paymentMode === "online" ? "active" : ""}">Online Payment</button>
+        <button id="pay-physical-btn" type="button" class="seg-btn ${paymentMode === "physical" ? "active" : ""}">Physical / Cash Payment</button>
       </div>
-      <div id="physical-id-box" style="display:${paymentMode === "physical" ? "block" : "none"};margin-bottom:16px;padding:16px;border:1.5px solid rgba(34,211,238,0.5);border-radius:12px;background:rgba(34,211,238,0.08);">
-        <label class="field-label">Physical Ticket ID (Given by Admin)</label>
-        <input id="physical-id-input" class="input-control" placeholder="e.g. PHYS-ABC123" style="text-transform:uppercase;" />
-        <p style="font-size:12px;color:var(--text-secondary);margin:6px 0 0 0;">Enter the ID given by Admin at the gate. No slip upload needed. QR will generate instantly.</p>
-      </div>
-      <div style="margin-bottom:16px;padding:14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);">
-        <p style="margin:0 0 8px 0;font-weight:600;">Already submitted slip? Check your QR status</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="check-ticket-input" class="input-control" placeholder="Enter Ticket No - e.g. TKT-XXXXXXXX" style="flex:1;min-width:180px;" /><button id="check-ticket-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Check Status</button></div>
-        <p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0 0;">Enter your Ticket No given after submit.</p>
-      </div>
-      <form id="reg-form" class="form-grid">
-        <div class="field-group"><label class="field-label">Student Name</label><input name="studentName" class="input-control" placeholder="Full Name" required /></div>
-        <div class="field-group"><label class="field-label">Student ID</label><input name="studentId" class="input-control" placeholder="e.g. ITBNM-XXXX-XXXX" required /></div>
-        <div class="field-group field-full"><label class="field-label">Faculty</label><input name="faculty" class="input-control" placeholder="e.g. Faculty of Computing" required /></div>
-        <div class="field-group"><label class="field-label">Student Mail</label><input type="email" name="studentMail" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
-        <div class="field-group"><label class="field-label">Phone No</label><input name="phoneNo" class="input-control" placeholder="0771234567" required /></div>
-        <div class="field-group field-full"><label class="field-label">Personal Mail</label><input type="email" name="personalMail" class="input-control" placeholder="name@gmail.com" required /></div>
-        <div id="slip-upload-box" class="field-group field-full" style="display:${paymentMode === "physical" ? "none" : "block"};">
-          <label class="field-label">Bank Transfer Slip (JPG, JPEG, PNG, PDF)</label>
-          <div class="upload-zone"><input id="slip-input" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" class="file-input-control" /><img id="slip-preview" class="slip-preview-img" /><div id="slip-file-info" class="font-mono-code" style="display:none;margin-top:8px;font-size:12px;color:var(--emerald);"></div></div>
+
+      ${isPhysical ? `
+        <div style="padding:20px;border:1.5px solid var(--border-hero);border-radius:14px;background:var(--bg-input);">
+          <h3 style="margin:0 0 6px 0;font-size:16px;display:flex;align-items:center;gap:8px;">${ICONS.shield} Physical Ticket</h3>
+          <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px 0;line-height:1.5;">Enter the Physical ID given by Admin. Your details are already saved. QR will generate instantly.</p>
+          <label class="field-label">Physical Ticket ID</label>
+          <input id="physical-id-input" class="input-control" placeholder="e.g. PHYS-ABC123" style="text-transform:uppercase;margin-top:6px;" />
+          <button id="phys-generate-btn" type="button" class="btn-primary" style="margin-top:14px;">Generate QR Ticket</button>
+          <div id="phys-output" style="margin-top:16px;"></div>
         </div>
-        <div class="field-full" style="margin-top:4px;"><button id="reg-submit" type="submit" class="btn-primary">${paymentMode === "physical" ? "Generate QR with Physical ID →" : "Submit Slip for Verification"}</button></div>
-      </form>
-      <div id="ticket-output"></div>
+      ` : `
+        <div style="margin-bottom:16px;padding:14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);">
+          <p style="margin:0 0 8px 0;font-weight:600;">Already submitted slip? Check your QR status</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="check-ticket-input" class="input-control" placeholder="Enter Ticket No - e.g. TKT-XXXXXXXX" style="flex:1;min-width:180px;" /><button id="check-ticket-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Check Status</button></div>
+          <p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0 0;">Enter your Ticket No given after submit.</p>
+        </div>
+        <form id="reg-form" class="form-grid">
+          <div class="field-group"><label class="field-label">Student Name</label><input name="studentName" class="input-control" placeholder="Full Name" required /></div>
+          <div class="field-group"><label class="field-label">Student ID</label><input name="studentId" class="input-control" placeholder="e.g. ITBNM-XXXX-XXXX" required /></div>
+          <div class="field-group field-full"><label class="field-label">Faculty</label><input name="faculty" class="input-control" placeholder="e.g. Faculty of Computing" required /></div>
+          <div class="field-group"><label class="field-label">Student Mail</label><input type="email" name="studentMail" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div>
+          <div class="field-group"><label class="field-label">Phone No</label><input name="phoneNo" class="input-control" placeholder="0771234567" required /></div>
+          <div class="field-group field-full"><label class="field-label">Personal Mail</label><input type="email" name="personalMail" class="input-control" placeholder="name@gmail.com" required /></div>
+          <div id="slip-upload-box" class="field-group field-full">
+            <label class="field-label">Bank Transfer Slip (JPG, JPEG, PNG, PDF)</label>
+            <div class="upload-zone"><input id="slip-input" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" class="file-input-control" /><img id="slip-preview" class="slip-preview-img" /><div id="slip-file-info" class="font-mono-code" style="display:none;margin-top:8px;font-size:12px;color:var(--emerald);"></div></div>
+          </div>
+          <div class="field-full" style="margin-top:4px;"><button id="reg-submit" type="submit" class="btn-primary">Submit Slip for Verification</button></div>
+        </form>
+        <div id="ticket-output"></div>
+      `}
     `;
-    document.getElementById("copy-acc-btn").onclick = (e) => copyTicketNo(PAYMENT_DETAILS.accountNumber, e.target);
+    document.getElementById("copy-acc-btn").onclick = (e) => copyTicketNo(PAYMENT_DETAILS.accountNumber, e.currentTarget);
     document.getElementById("pay-online-btn").onclick = () => { paymentMode = "online"; render(); };
     document.getElementById("pay-physical-btn").onclick = () => { paymentMode = "physical"; render(); };
-    document.getElementById("check-ticket-btn").onclick = () => {
+
+    // PHYSICAL - Only ID Needed, No Form Fill, No Slip Check
+    document.getElementById("phys-generate-btn")?.addEventListener("click", async () => {
+      const physicalId = document.getElementById("physical-id-input").value.trim().toUpperCase();
+      const out = document.getElementById("phys-output");
+      const btn = document.getElementById("phys-generate-btn");
+      if (!physicalId) { msgBox.innerHTML = `<div class="alert-err">Enter Physical ID given by Admin.</div>`; return; }
+      btn.disabled = true; btn.textContent = "Verifying...";
+      out.innerHTML = `<p>Verifying Physical ID...</p>`;
+      try {
+        const res = await fetch(`${API_BASE}/api/tickets/register-physical`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ physicalId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { out.innerHTML = `<div class="alert-err">${data.error || "Failed."}</div>`; }
+        else {
+          generatedTicket = data.ticket; qrImageData = data.qrImage;
+          out.innerHTML = `
+            <div class="pass-preview" style="margin-top:0;">
+              <span class="font-mono-code" style="font-size:12px;color:var(--emerald);font-weight:700;">PHYSICAL PASS APPROVED • ${generatedTicket.ticketNumber}</span>
+              <div style="text-align:center;margin:18px 0;"><img src="${qrImageData}" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:14px;display:inline-block;" /></div>
+              <div class="details-grid">
+                <div class="detail-item"><span>Student Name</span><strong>${generatedTicket.studentName}</strong></div>
+                <div class="detail-item"><span>Student ID</span><strong>${generatedTicket.studentId}</strong></div>
+                <div class="detail-item"><span>Faculty</span><strong>${generatedTicket.faculty}</strong></div>
+                <div class="detail-item"><span>Physical ID</span><strong>${generatedTicket.physicalId}</strong></div>
+              </div>
+              <button id="download-btn" type="button" class="btn-primary" style="margin-top:18px;">Download QR Ticket Card (PNG)</button>
+            </div>`;
+          document.getElementById("download-btn").onclick = downloadTicketCard;
+        }
+      } catch { out.innerHTML = `<div class="alert-err">Unable to connect to backend.</div>`; }
+      finally { btn.disabled = false; btn.textContent = "Generate QR Ticket"; }
+    });
+
+    // ONLINE - Unchanged Flow
+    document.getElementById("check-ticket-btn")?.addEventListener("click", () => {
       const code = document.getElementById("check-ticket-input").value.trim();
       if (!code) { msgBox.innerHTML = `<div class="alert-err">Enter Ticket No first.</div>`; return; }
       checkStudentStatus(code);
-    };
+    });
     document.getElementById("slip-input")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0]; if (!file) return;
       const res = await handleSlipFileSelection(file); slipDataUrl = res.dataUrl; slipMimeType = res.mimeType; slipFileName = res.fileName;
@@ -416,51 +476,31 @@ async function render() {
       if (slipMimeType === "application/pdf") { preview.style.display = "none"; fileInfo.textContent = `PDF Slip Selected: ${slipFileName}`; fileInfo.style.display = "block"; }
       else { fileInfo.style.display = "none"; preview.src = slipDataUrl; preview.style.display = "block"; }
     });
-    document.getElementById("reg-form").addEventListener("submit", async (e) => {
+    document.getElementById("reg-form")?.addEventListener("submit", async (e) => {
       e.preventDefault(); msgBox.innerHTML = "";
       const fd = new FormData(e.target);
       const basePayload = { studentName: fd.get("studentName"), faculty: fd.get("faculty"), studentId: fd.get("studentId"), studentMail: fd.get("studentMail"), phoneNo: fd.get("phoneNo"), personalMail: fd.get("personalMail") };
-      const submitBtn = document.getElementById("reg-submit"); submitBtn.disabled = true; submitBtn.textContent = "Processing...";
+      if (!slipDataUrl) { msgBox.innerHTML = `<div class="alert-err">Please upload a bank transfer slip.</div>`; return; }
+      const submitBtn = document.getElementById("reg-submit"); submitBtn.disabled = true; submitBtn.textContent = "Submitting...";
       try {
-        if (paymentMode === "physical") {
-          const physicalId = document.getElementById("physical-id-input").value.trim().toUpperCase();
-          if (!physicalId) { msgBox.innerHTML = `<div class="alert-err">Enter Physical ID given by Admin.</div>`; submitBtn.disabled = false; submitBtn.textContent = "Generate QR with Physical ID →"; return; }
-          const res = await fetch(`${API_BASE}/api/tickets/register-physical`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, physicalId }) });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed."}</div>`; }
-          else {
-            generatedTicket = data.ticket; qrImageData = data.qrImage;
-            document.getElementById("ticket-output").innerHTML = `
-              <div class="pass-preview">
-                <span class="font-mono-code" style="font-size:12px;color:var(--emerald);font-weight:700;">PHYSICAL PASS APPROVED • ${generatedTicket.ticketNumber}</span>
-                <div style="text-align:center;margin:18px 0;"><img src="${qrImageData}" style="width:210px;height:210px;background:#fff;padding:10px;border-radius:14px;display:inline-block;" /></div>
-                <div class="details-grid"><div class="detail-item"><span>Student Name</span><strong>${generatedTicket.studentName}</strong></div><div class="detail-item"><span>Student ID</span><strong>${generatedTicket.studentId}</strong></div><div class="detail-item"><span>Faculty</span><strong>${generatedTicket.faculty}</strong></div><div class="detail-item"><span>Physical ID</span><strong>${generatedTicket.physicalId}</strong></div></div>
-                <button id="download-btn" type="button" class="btn-primary" style="margin-top:18px;">Download QR Ticket Card (PNG)</button>
-              </div>`;
-            document.getElementById("download-btn").onclick = downloadTicketCard;
-            document.getElementById("check-ticket-input").value = generatedTicket.ticketNumber;
-          }
-        } else {
-          if (!slipDataUrl) { msgBox.innerHTML = `<div class="alert-err">Please upload a bank transfer slip.</div>`; submitBtn.disabled = false; submitBtn.textContent = "Submit Slip for Verification"; return; }
-          const res = await fetch(`${API_BASE}/api/tickets/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, slipUrl: slipDataUrl, slipMimeType, slipFileName }) });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed to submit slip."}</div>`; }
-          else {
-            generatedTicket = data.ticket; qrImageData = "";
-            document.getElementById("ticket-output").innerHTML = `
-              <div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;">
-                <h3 style="margin:0;">⏳ Slip Under Review</h3>
-                <p style="margin:8px 0;">Ticket No: <b>${generatedTicket.ticketNumber}</b> <button id="copy-ticket-btn" type="button" style="margin-left:6px;padding:4px 10px;border-radius:8px;background:#22d3ee;color:#000;font-weight:700;border:none;cursor:pointer;">📋 Copy</button></p>
-                <p style="margin:0;font-size:14px;">Admin will verify your payslip manually.</p>
-                <button id="check-status-btn" type="button" class="btn-primary" style="margin-top:14px;">Check Status</button>
-              </div>`;
-            document.getElementById("check-status-btn").onclick = () => checkStudentStatus(generatedTicket.ticketNumber);
-            document.getElementById("copy-ticket-btn").onclick = (e) => copyTicketNo(generatedTicket.ticketNumber, e.target);
-            document.getElementById("check-ticket-input").value = generatedTicket.ticketNumber;
-          }
+        const res = await fetch(`${API_BASE}/api/tickets/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...basePayload, slipUrl: slipDataUrl, slipMimeType, slipFileName }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed to submit slip."}</div>`; }
+        else {
+          generatedTicket = data.ticket; qrImageData = "";
+          document.getElementById("ticket-output").innerHTML = `
+            <div style="padding:20px;border-radius:14px;border:1.5px solid rgba(245,158,11,0.5);background:rgba(245,158,11,0.1);text-align:center;">
+              <h3 style="margin:0;">Slip Under Review</h3>
+              <p style="margin:8px 0;">Ticket No: <b>${generatedTicket.ticketNumber}</b> <button id="copy-ticket-btn" type="button" style="margin-left:6px;padding:4px 10px;border-radius:8px;background:#22d3ee;color:#000;font-weight:700;border:none;cursor:pointer;">Copy</button></p>
+              <p style="margin:0;font-size:14px;">Admin will verify your payslip manually.</p>
+              <button id="check-status-btn" type="button" class="btn-primary" style="margin-top:14px;">Check Status</button>
+            </div>`;
+          document.getElementById("check-status-btn").onclick = () => checkStudentStatus(generatedTicket.ticketNumber);
+          document.getElementById("copy-ticket-btn").onclick = (ev) => copyTicketNo(generatedTicket.ticketNumber, ev.currentTarget);
+          document.getElementById("check-ticket-input").value = generatedTicket.ticketNumber;
         }
       } catch { msgBox.innerHTML = `<div class="alert-err">Unable to connect to backend.</div>`; }
-      finally { submitBtn.disabled = false; submitBtn.textContent = paymentMode === "physical" ? "Generate QR with Physical ID →" : "Submit Slip for Verification"; }
+      finally { submitBtn.disabled = false; submitBtn.textContent = "Submit Slip for Verification"; }
     });
   } else if (viewMode === "admin_auth") {
     mainContent.innerHTML = `
@@ -501,14 +541,14 @@ async function render() {
   } else if (viewMode === "admin_panel") {
     mainContent.innerHTML = `
       <div class="operator-bar"><span>Operator: <strong style="color:var(--emerald);">${currentAdmin?.name || "C²SH Admin"}</strong></span><span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">${currentAdmin?.email || ""}</span></div>
-      ${!currentAdmin?.hasRecoveryMail ? `<div style="margin:12px 0;padding:14px;border:1.5px solid rgba(245,158,11,0.6);border-radius:12px;background:rgba(245,158,11,0.1);"><p style="margin:0 0 8px 0;font-weight:700;">⚠️ Recovery Gmail Not Set!</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="recovery-mail-input" class="input-control" placeholder="name@gmail.com" style="flex:1;min-width:180px;" /><button id="save-recovery-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Save</button></div></div>` : `<p style="font-size:12px;">Recovery Gmail: ${currentAdmin.privateMail} ✅</p>`}
+      ${!currentAdmin?.hasRecoveryMail ? `<div style="margin:12px 0;padding:14px;border:1.5px solid rgba(245,158,11,0.6);border-radius:12px;background:rgba(245,158,11,0.1);"><p style="margin:0 0 8px 0;font-weight:700;">Recovery Gmail Not Set!</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="recovery-mail-input" class="input-control" placeholder="name@gmail.com" style="flex:1;min-width:180px;" /><button id="save-recovery-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Save</button></div></div>` : `<p style="font-size:12px;">Recovery Gmail: ${currentAdmin.privateMail}</p>`}
       <div id="admin-stats-box" style="display:flex;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);font-size:13px;margin:12px 0;"><span>Loading stats...</span></div>
       <div class="seg-tabs">
         <button id="atab-scan" type="button" class="seg-btn ${adminTab === "scan" ? "active" : ""}">Entrance Scanner</button>
         <button id="atab-pending" type="button" class="seg-btn ${adminTab === "pending" ? "active" : ""}">Pending Slips</button>
-        <button id="atab-phys-reg" type="button" class="seg-btn ${adminTab === "phys-reg" ? "active" : ""}">💵 Physical Register</button>
+        <button id="atab-phys-reg" type="button" class="seg-btn ${adminTab === "phys-reg" ? "active" : ""}">Physical Register</button>
         <button id="atab-phys" type="button" class="seg-btn ${adminTab === "physical" ? "active" : ""}">Physical QR Bulk</button>
-        <button id="atab-danger" type="button" class="seg-btn ${adminTab === "danger" ? "active" : ""}" style="color:#fda4af;">⚠️ Danger Zone</button>
+        <button id="atab-danger" type="button" class="seg-btn ${adminTab === "danger" ? "active" : ""}" style="color:#fda4af;">Danger Zone</button>
       </div>
       <div id="admin-subcontent"></div>`;
     document.getElementById("save-recovery-btn")?.addEventListener("click", async () => {
@@ -544,7 +584,7 @@ async function render() {
     } else if (adminTab === "phys-reg") {
       sub.innerHTML = `
         <div style="padding:16px;border:1.5px solid rgba(34,211,238,0.4);border-radius:14px;background:rgba(34,211,238,0.05);margin-bottom:16px;">
-          <h3 style="margin:0 0 4px 0;">💵 Physical Register - Cash Payer</h3>
+          <h3 style="margin:0 0 4px 0;">Physical Register - Cash Payer</h3>
           <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px 0;">Collect cash from student, enter details and generate ID. Give this ID to the student.</p>
           <form id="phys-reg-form" class="form-grid">
             <div class="field-group"><label class="field-label">Student Name</label><input name="studentName" class="input-control" placeholder="Full Name" required /></div>
@@ -553,7 +593,7 @@ async function render() {
             <div class="field-group"><label class="field-label">Student Mail</label><input name="studentMail" type="email" class="input-control" placeholder="ITBNM-...@horizoncampus.edu.lk" required /></div>
             <div class="field-group"><label class="field-label">Phone No</label><input name="phoneNo" class="input-control" placeholder="0771234567" required /></div>
             <div class="field-group field-full"><label class="field-label">Personal Mail</label><input name="personalMail" type="email" class="input-control" placeholder="name@gmail.com" required /></div>
-            <div class="field-group field-full"><button type="submit" class="btn-primary">Generate Physical ID →</button></div>
+            <div class="field-group field-full"><button type="submit" class="btn-primary">Generate Physical ID</button></div>
           </form>
           <div id="phys-id-result"></div>
         </div>
@@ -566,8 +606,8 @@ async function render() {
           const res = await fetch(`${API_BASE}/api/admin/physical-register`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify(payload) });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error}</div>`; return; }
-          document.getElementById("phys-id-result").innerHTML = `<div style="padding:16px;border-radius:12px;background:rgba(16,185,129,0.12);border:1.5px solid rgba(16,185,129,0.5);text-align:center;"><p style="margin:0;">Physical ID for <b>${payload.studentName}</b></p><h2 style="margin:8px 0;letter-spacing:2px;overflow-wrap:anywhere;">${data.physicalId}</h2><button id="copy-phys-id-btn" type="button" style="padding:8px 16px;border-radius:8px;background:#22d3ee;color:#000;font-weight:800;border:none;cursor:pointer;">📋 Copy ID</button><p style="font-size:12px;margin:8px 0 0 0;">Give this ID to the student. Student must select Physical Payment and enter this ID to get QR.</p></div>`;
-          document.getElementById("copy-phys-id-btn").onclick = (ev) => copyTicketNo(data.physicalId, ev.target);
+          document.getElementById("phys-id-result").innerHTML = `<div style="padding:16px;border-radius:12px;background:rgba(16,185,129,0.12);border:1.5px solid rgba(16,185,129,0.5);text-align:center;"><p style="margin:0;">Physical ID for <b>${payload.studentName}</b></p><h2 style="margin:8px 0;letter-spacing:2px;overflow-wrap:anywhere;">${data.physicalId}</h2><button id="copy-phys-id-btn" type="button" style="padding:8px 16px;border-radius:8px;background:#22d3ee;color:#000;font-weight:800;border:none;cursor:pointer;">Copy ID</button><p style="font-size:12px;margin:8px 0 0 0;">Give this ID to the student. Student must select Physical Payment and enter this ID to get QR.</p></div>`;
+          document.getElementById("copy-phys-id-btn").onclick = (ev) => copyTicketNo(data.physicalId, ev.currentTarget);
           e.target.reset(); loadPhysicalIds(); loadAdminStats();
         } catch { msgBox.innerHTML = `<div class="alert-err">Failed to generate.</div>`; }
       });
@@ -577,7 +617,7 @@ async function render() {
           const res = await fetch(`${API_BASE}/api/admin/physical-ids`, { headers: { "x-admin-token": adminToken } });
           const list = await res.json().catch(() => []);
           if (!list.length) { listEl.innerHTML = `<p>No Physical IDs yet.</p>`; return; }
-          listEl.innerHTML = list.slice(0, 20).map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;margin-bottom:8px;background:var(--bg-input);"><span style="overflow-wrap:anywhere;"><b>${p.physicalId}</b> - ${p.studentName} (${p.studentId})</span><span style="font-size:12px;padding:4px 10px;border-radius:999px;background:${p.used ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)"};white-space:nowrap;">${p.used ? "✅ USED" : "⏳ ISSUED"}</span></div>`).join("");
+          listEl.innerHTML = list.slice(0, 20).map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;margin-bottom:8px;background:var(--bg-input);"><span style="overflow-wrap:anywhere;"><b>${p.physicalId}</b> - ${p.studentName} (${p.studentId})</span><span style="font-size:12px;padding:4px 10px;border-radius:999px;background:${p.used ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)"};white-space:nowrap;">${p.used ? "USED" : "ISSUED"}</span></div>`).join("");
         } catch { listEl.innerHTML = `<p>Failed to load.</p>`; }
       }
       loadPhysicalIds();
@@ -592,7 +632,7 @@ async function render() {
         } catch { msgBox.innerHTML = `<div class="alert-err">Error downloading ZIP.</div>`; } finally { btn.disabled = false; btn.textContent = "Generate & Download ZIP"; }
       });
     } else if (adminTab === "danger") {
-      sub.innerHTML = `<div style="margin:12px 0;padding:20px;border:1.5px solid rgba(244,63,94,0.6);border-radius:14px;background:rgba(244,63,94,0.08);"><h3 style="margin:0 0 6px 0;color:#fda4af;">⚠️ Danger Zone</h3><p style="font-size:14px;">All Tickets + Physical QRs + Physical IDs will be deleted.</p><button id="reset-db-btn" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:12px 20px;">🗑️ Reset Database</button></div>`;
+      sub.innerHTML = `<div style="margin:12px 0;padding:20px;border:1.5px solid rgba(244,63,94,0.6);border-radius:14px;background:rgba(244,63,94,0.08);"><h3 style="margin:0 0 6px 0;color:#fda4af;">Danger Zone</h3><p style="font-size:14px;">All Tickets + Physical QRs + Physical IDs will be deleted.</p><button id="reset-db-btn" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:12px 20px;">Reset Database</button></div>`;
       document.getElementById("reset-db-btn").onclick = handleResetDatabase;
     }
   }
