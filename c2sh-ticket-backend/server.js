@@ -68,7 +68,7 @@ const memoryTickets = new Map();
 const memoryPhysical = new Map();
 const memoryAdmins = new Map();
 const memoryResetCodes = new Map();
-const memoryPhysicalIds = new Map(); // NEW - Physical ID Register
+const memoryPhysicalIds = new Map();
 
 const ALLOWED_ADMIN_EMAILS = (process.env.ALLOWED_ADMIN_EMAILS || "")
   .split(",")
@@ -405,7 +405,7 @@ app.post("/api/admin/set-recovery-mail", requireAdmin, async (req, res) => {
 });
 
 // ============================================================
-// NEW: PHYSICAL ID REGISTER - Admin creates ID for cash payer
+// PHYSICAL ID REGISTER - Admin creates ID for cash payer
 // ============================================================
 app.post("/api/admin/physical-register", requireAdmin, async (req, res) => {
   try {
@@ -439,7 +439,6 @@ app.post("/api/admin/physical-register", requireAdmin, async (req, res) => {
   }
 });
 
-// NEW: Get all Physical IDs (Admin list)
 app.get("/api/admin/physical-ids", requireAdmin, async (req, res) => {
   try {
     let list = [];
@@ -528,6 +527,7 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
   }
 });
 
+// ONLINE - Unchanged: Details + Slip + Admin Approve
 app.post("/api/tickets/register", async (req, res) => {
   try {
     const { studentName, faculty, studentId, studentMail, phoneNo, personalMail, slipUrl, slipFileName, slipMimeType } = req.body || {};
@@ -555,16 +555,14 @@ app.post("/api/tickets/register", async (req, res) => {
 });
 
 // ============================================================
-// NEW: STUDENT PHYSICAL REGISTER - ID එකෙන් කෙලින්ම QR
+// PHYSICAL - FIXED: Only Physical ID Needed
+// Student Details from Admin Saved Record
 // ============================================================
 app.post("/api/tickets/register-physical", async (req, res) => {
   try {
-    const { physicalId, studentName, faculty, studentId, studentMail, phoneNo, personalMail } = req.body || {};
-    const cleanId = (physicalId || "").trim().toUpperCase();
+    const cleanId = (req.body?.physicalId || "").trim().toUpperCase();
     if (!cleanId) return res.status(400).json({ error: "Physical ID is required." });
-    if (!studentName?.trim() || !faculty?.trim() || !studentId?.trim() || !studentMail?.trim() || !phoneNo?.trim() || !personalMail?.trim()) {
-      return res.status(400).json({ error: "All student fields are required." });
-    }
+
     let physRecord = null;
     if (db) {
       const snap = await db.collection("physical_ids").doc(cleanId).get();
@@ -573,26 +571,31 @@ app.post("/api/tickets/register-physical", async (req, res) => {
       physRecord = memoryPhysicalIds.get(cleanId) || null;
     }
     if (!physRecord) return res.status(400).json({ error: "Invalid Physical ID. Check with Admin." });
-    if (physRecord.used) return res.status(400).json({ error: "This Physical ID already used! One ID = One Ticket." });
-    if (physRecord.studentId.trim().toLowerCase() !== studentId.trim().toLowerCase()) {
-      return res.status(400).json({ error: "Student ID does not match this Physical ID. Check with Admin." });
-    }
+    if (physRecord.used) return res.status(400).json({ error: "This Physical ID already used. One ID = One Ticket." });
+
     // Mark Used
     if (db) await db.collection("physical_ids").doc(cleanId).update({ used: true, status: "USED", usedAt: new Date().toISOString() });
     else memoryPhysicalIds.set(cleanId, { ...physRecord, used: true, status: "USED" });
 
     const ticketNumber = `TKT-${uuidv4().slice(0, 8).toUpperCase()}`;
     const qrImage = await QRCode.toDataURL(ticketNumber, { width: 300, margin: 2 });
+
+    // Use Admin saved details - No need to ask student again
     const ticket = {
       ticketNumber, type: "physical",
-      studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(),
-      studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(),
+      studentName: physRecord.studentName,
+      faculty: physRecord.faculty,
+      studentId: physRecord.studentId,
+      studentMail: physRecord.studentMail,
+      phoneNo: physRecord.phoneNo,
+      personalMail: physRecord.personalMail,
       physicalId: cleanId, slipUrl: "", slipFileName: "PHYSICAL-CASH", slipMimeType: "",
-      status: "APPROVED", used: false, qrImage, createdAt: new Date().toISOString(), approvedAt: new Date().toISOString(),
+      status: "APPROVED", used: false, qrImage,
+      createdAt: new Date().toISOString(), approvedAt: new Date().toISOString(),
     };
     if (db) await db.collection("tickets").doc(ticketNumber).set(ticket);
     else memoryTickets.set(ticketNumber, ticket);
-    return res.status(201).json({ ticket, qrImage, message: "Physical ticket verified. QR generated!" });
+    return res.status(201).json({ ticket, qrImage, message: "Physical ticket verified. QR generated." });
   } catch (err) {
     console.error("Physical register student error:", err);
     return res.status(500).json({ error: "Failed to generate physical ticket." });
