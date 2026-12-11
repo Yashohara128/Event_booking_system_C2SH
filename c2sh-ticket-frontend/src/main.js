@@ -35,7 +35,7 @@ let scannerInstance = null;
 let lastScanned = { code: "", time: 0 };
 let pendingList = [];
 let scannerLocked = false;
-let paymentMode = "online"; // online | physical
+let paymentMode = "online";
 
 let seasonalInterval = null;
 function getCurrentSeason() {
@@ -223,7 +223,7 @@ async function verifyCode(code) {
           <span class="font-mono-code" style="font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-subtle);color:var(--text-secondary);">${t ? t.ticketNumber : "UNKNOWN"}</span>
         </div>
         <p style="margin:0 0 14px 0;font-size:14px;color:var(--text-primary);">${data.message || data.error || "Verification completed."}</p>
-        ${t ? `<div class="details-grid" style="margin-top:0;"><div class="detail-item"><span>Student Name</span><strong>${t.studentName}</strong></div><div class="detail-item"><span>Student ID</span><strong>${t.studentId}</strong></div><div class="detail-item"><span>Faculty</span><strong>${t.faculty}</strong></div><div class="detail-item"><span>Ticket Type</span><strong style="text-transform:uppercase;">${t.type}</strong></div><div class="detail-item"><span>Student Mail</span><strong>${t.studentMail || "—"}</strong></div><div class="detail-item"><span>Phone No</span><strong>${t.phoneNo || "—"}</strong></div><div class="detail-item field-full"><span>Personal Mail</span><strong>${t.personalMail || "—"}</strong></div></div>` : ""}
+        ${t ? `<div class="details-grid"><div class="detail-item"><span>Student Name</span><strong>${t.studentName}</strong></div><div class="detail-item"><span>Student ID</span><strong>${t.studentId}</strong></div><div class="detail-item"><span>Faculty</span><strong>${t.faculty}</strong></div><div class="detail-item"><span>Ticket Type</span><strong style="text-transform:uppercase;">${t.type}</strong></div><div class="detail-item"><span>Student Mail</span><strong>${t.studentMail || "—"}</strong></div><div class="detail-item"><span>Phone No</span><strong>${t.phoneNo || "—"}</strong></div><div class="detail-item field-full"><span>Personal Mail</span><strong>${t.personalMail || "—"}</strong></div></div>` : ""}
         <button id="scan-next-btn" type="button" class="btn-primary" style="margin-top:16px;">Scan Next Ticket →</button>
       </div>`;
     document.getElementById("scan-next-btn")?.addEventListener("click", async () => { resultEl.innerHTML = ""; lastScanned = { code: "", time: 0 }; scannerLocked = false; await cleanupScanner(); initScanner(); });
@@ -238,12 +238,12 @@ async function loadPending() {
     if (!pendingList.length) { listEl.innerHTML = `<p>No pending slips. All clear! 🎉</p>`; return; }
     listEl.innerHTML = pendingList.map((t) => `
       <div style="border:1.5px solid var(--border-subtle);padding:16px;border-radius:14px;margin-bottom:14px;background:var(--bg-input);">
-        <p style="margin:0;"><b>${t.studentName}</b> - ${t.studentId} - ${t.faculty}</p>
-        <p style="font-size:13px;color:var(--text-secondary);margin:4px 0;">Ticket: ${t.ticketNumber} | Phone: ${t.phoneNo} | Mail: ${t.studentMail} | Slip: ${t.slipFileName || ""}</p>
+        <p style="margin:0;overflow-wrap:anywhere;"><b>${t.studentName}</b> - ${t.studentId} - ${t.faculty}</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin:4px 0;overflow-wrap:anywhere;">Ticket: ${t.ticketNumber} | Phone: ${t.phoneNo} | Mail: ${t.studentMail} | Slip: ${t.slipFileName || ""}</p>
         ${t.slipMimeType === "application/pdf" ? `<a href="${t.slipUrl}" target="_blank" style="color:var(--cyan);">Open Slip PDF</a>` : `<img src="${t.slipUrl}" style="width:100%;max-width:420px;border-radius:10px;margin-top:8px;border:1px solid var(--border-subtle);" />`}
-        <div style="display:flex;gap:8px;margin-top:12px;">
-          <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;">✅ Approve</button>
-          <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;">❌ Reject</button>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;width:auto;padding:10px 16px;">✅ Approve</button>
+          <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:10px 16px;">❌ Reject</button>
         </div>
       </div>`).join("");
     listEl.querySelectorAll("[data-approve]").forEach((btn) => { btn.onclick = () => approveTicket(btn.getAttribute("data-approve")); });
@@ -272,7 +272,7 @@ async function loadAdminStats() {
 }
 async function handleResetDatabase() {
   const msgBox = document.getElementById("msg-box");
-  const first = confirm("⚠️ WARNING! All Tickets + Slips + Physical QRs will be deleted! Continue?"); if (!first) return;
+  const first = confirm("WARNING! All Tickets + Slips + Physical QRs will be deleted! Continue?"); if (!first) return;
   const typed = prompt('To confirm, type "RESET":'); if (typed !== "RESET") { alert("Reset Cancelled."); return; }
   const btn = document.getElementById("reset-db-btn"); if (btn) { btn.disabled = true; btn.textContent = "Deleting..."; }
   try {
@@ -364,29 +364,26 @@ async function render() {
           <span style="font-weight:800;font-size:15px;color:#000;">💳 PAYMENT DETAILS</span>
           <span style="font-size:12px;font-weight:800;color:#000;background:rgba(255,255,255,0.9);padding:5px 12px;border-radius:999px;">TICKET: ${PAYMENT_DETAILS.amount}</span>
         </div>
-        <div style="padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div class="pay-grid">
           <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">BANK NAME</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.bankName}</div></div>
           <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">BRANCH</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.branch}</div></div>
-          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">ACCOUNT NAME</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.accountName}</div></div>
-          <div style="background:rgba(34,211,238,0.12);padding:12px 14px;border-radius:12px;border:1px solid rgba(34,211,238,0.45);"><div style="font-size:11px;color:#22d3ee;font-weight:700;">ACCOUNT NUMBER</div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;"><span style="font-weight:800;font-size:15px;color:#fff;font-family:monospace;">${PAYMENT_DETAILS.accountNumber}</span><button id="copy-acc-btn" type="button" style="background:#22d3ee;color:#000;border:none;padding:6px 12px;border-radius:8px;font-weight:800;cursor:pointer;font-size:12px;">📋 Copy</button></div></div>
+          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);"><div style="font-size:11px;color:#94a3b8;">ACCOUNT NAME</div><div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;word-break:break-word;">${PAYMENT_DETAILS.accountName}</div></div>
+          <div style="background:rgba(34,211,238,0.12);padding:12px 14px;border-radius:12px;border:1px solid rgba(34,211,238,0.45);"><div style="font-size:11px;color:#22d3ee;font-weight:700;">ACCOUNT NUMBER</div><div class="pay-acc-row"><span class="pay-acc-no">${PAYMENT_DETAILS.accountNumber}</span><button id="copy-acc-btn" type="button" style="background:#22d3ee;color:#000;border:none;padding:6px 12px;border-radius:8px;font-weight:800;cursor:pointer;font-size:12px;white-space:nowrap;">📋 Copy</button></div></div>
         </div>
         <div style="padding:0 18px 16px 18px;font-size:12.5px;color:#cbd5e1;line-height:1.6;">⚠️ <b style="color:#fff;">Important:</b> Transfer <b style="color:#22d3ee;">${PAYMENT_DETAILS.amount}</b> to above account & upload slip below. Use <b style="color:#fff;">Student ID</b> as remark.</div>
       </div>
-
       <div class="seg-tabs" style="margin-bottom:14px;">
         <button id="pay-online-btn" type="button" class="seg-btn ${paymentMode === "online" ? "active" : ""}">💳 Online Payment</button>
         <button id="pay-physical-btn" type="button" class="seg-btn ${paymentMode === "physical" ? "active" : ""}">💵 Physical / Cash Payment</button>
       </div>
-
       <div id="physical-id-box" style="display:${paymentMode === "physical" ? "block" : "none"};margin-bottom:16px;padding:16px;border:1.5px solid rgba(34,211,238,0.5);border-radius:12px;background:rgba(34,211,238,0.08);">
-        <label class="field-label">Physical Ticket ID (Admin දුන්න ID එක)</label>
+        <label class="field-label">Physical Ticket ID (Given by Admin)</label>
         <input id="physical-id-input" class="input-control" placeholder="e.g. PHYS-ABC123" style="text-transform:uppercase;" />
-        <p style="font-size:12px;color:var(--text-secondary);margin:6px 0 0 0;">Gate එකේදී Admin ගෙන් ගත්ත ID එක මෙතන දාන්න. Slip Upload කරන්න ඕන නෑ. QR කෙලින්ම හැදෙනවා.</p>
+        <p style="font-size:12px;color:var(--text-secondary);margin:6px 0 0 0;">Enter the ID given by Admin at the gate. No slip upload needed. QR will generate instantly.</p>
       </div>
-
       <div style="margin-bottom:16px;padding:14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);">
         <p style="margin:0 0 8px 0;font-weight:600;">Already submitted slip? Check your QR status</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="check-ticket-input" class="input-control" placeholder="Enter Ticket No - e.g. TKT-XXXXXXXX" style="flex:1;" /><button id="check-ticket-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Check Status</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="check-ticket-input" class="input-control" placeholder="Enter Ticket No - e.g. TKT-XXXXXXXX" style="flex:1;min-width:180px;" /><button id="check-ticket-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Check Status</button></div>
         <p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0 0;">Enter your Ticket No given after submit.</p>
       </div>
       <form id="reg-form" class="form-grid">
@@ -405,7 +402,6 @@ async function render() {
       <div id="ticket-output"></div>
     `;
     document.getElementById("copy-acc-btn").onclick = (e) => copyTicketNo(PAYMENT_DETAILS.accountNumber, e.target);
-    // Toggle Logic
     document.getElementById("pay-online-btn").onclick = () => { paymentMode = "online"; render(); };
     document.getElementById("pay-physical-btn").onclick = () => { paymentMode = "physical"; render(); };
     document.getElementById("check-ticket-btn").onclick = () => {
@@ -476,7 +472,7 @@ async function render() {
     document.getElementById("atab-reset").onclick = () => { authSubTab = "reset"; resetStep = "request"; render(); };
     const authSub = document.getElementById("auth-subcontent");
     if (authSubTab === "register") {
-      authSub.innerHTML = `<form id="admin-register-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Full Name</label><input name="name" class="input-control" placeholder="Full Name" required /></div><div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><label class="field-label">Private Gmail</label><input name="privateMail" type="email" class="input-control" placeholder="name@gmail.com" required /></div><div class="field-group field-full"><label class="field-label">Create Password</label><input name="password" type="password" class="input-control" placeholder="min 6 chars" minlength="6" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Create Admin Account</button></div></form>`;
+      authSub.innerHTML = `<form id="admin-register-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Full Name</label><input name="name" class="input-control" placeholder="Full Name" required /></div><div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><label class="field-label">Private Gmail</label><input name="privateMail" type="email" class="input-control" placeholder="name@gmail.com" required /></div><div class="field-group field-full"><label class="field-label">Create Password</label><input name="password" type="password" class="input-control" placeholder="Min 6 chars" minlength="6" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Create Admin Account</button></div></form>`;
       document.getElementById("admin-register-form").addEventListener("submit", async (e) => {
         e.preventDefault(); msgBox.innerHTML = ""; const fd = new FormData(e.target);
         try { const res = await fetch(`${API_BASE}/api/admin/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: fd.get("name"), email: fd.get("email"), privateMail: fd.get("privateMail"), password: fd.get("password") }) }); const data = await res.json().catch(() => ({})); if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed"}</div>`; return; } msgBox.innerHTML = `<div class="alert-ok">${data.message}</div>`; authSubTab = "login"; render(); } catch { msgBox.innerHTML = `<div class="alert-err">Unable to connect.</div>`; }
@@ -505,7 +501,7 @@ async function render() {
   } else if (viewMode === "admin_panel") {
     mainContent.innerHTML = `
       <div class="operator-bar"><span>Operator: <strong style="color:var(--emerald);">${currentAdmin?.name || "C²SH Admin"}</strong></span><span class="font-mono-code" style="color:var(--cyan);font-size:11.5px;">${currentAdmin?.email || ""}</span></div>
-      ${!currentAdmin?.hasRecoveryMail ? `<div style="margin:12px 0;padding:14px;border:1.5px solid rgba(245,158,11,0.6);border-radius:12px;background:rgba(245,158,11,0.1);"><p style="margin:0 0 8px 0;font-weight:700;">⚠️ Recovery Gmail Not Set!</p><div style="display:flex;gap:8px;"><input id="recovery-mail-input" class="input-control" placeholder="name@gmail.com" style="flex:1;" /><button id="save-recovery-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Save</button></div></div>` : `<p style="font-size:12px;">Recovery Gmail: ${currentAdmin.privateMail} ✅</p>`}
+      ${!currentAdmin?.hasRecoveryMail ? `<div style="margin:12px 0;padding:14px;border:1.5px solid rgba(245,158,11,0.6);border-radius:12px;background:rgba(245,158,11,0.1);"><p style="margin:0 0 8px 0;font-weight:700;">⚠️ Recovery Gmail Not Set!</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="recovery-mail-input" class="input-control" placeholder="name@gmail.com" style="flex:1;min-width:180px;" /><button id="save-recovery-btn" type="button" class="btn-primary" style="width:auto;padding:0 16px;">Save</button></div></div>` : `<p style="font-size:12px;">Recovery Gmail: ${currentAdmin.privateMail} ✅</p>`}
       <div id="admin-stats-box" style="display:flex;gap:14px;flex-wrap:wrap;padding:12px 14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);font-size:13px;margin:12px 0;"><span>Loading stats...</span></div>
       <div class="seg-tabs">
         <button id="atab-scan" type="button" class="seg-btn ${adminTab === "scan" ? "active" : ""}">Entrance Scanner</button>
@@ -543,13 +539,13 @@ async function render() {
       });
       initScanner();
     } else if (adminTab === "pending") {
-      sub.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><h3 style="margin:0;">Pending Slips</h3><button id="refresh-pending-btn" type="button" class="btn-primary" style="width:auto;padding:8px 14px;">Refresh</button></div><div id="pending-list"></div>`;
+      sub.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;"><h3 style="margin:0;">Pending Slips</h3><button id="refresh-pending-btn" type="button" class="btn-primary" style="width:auto;padding:8px 14px;">Refresh</button></div><div id="pending-list"></div>`;
       document.getElementById("refresh-pending-btn").onclick = loadPending; loadPending();
     } else if (adminTab === "phys-reg") {
       sub.innerHTML = `
         <div style="padding:16px;border:1.5px solid rgba(34,211,238,0.4);border-radius:14px;background:rgba(34,211,238,0.05);margin-bottom:16px;">
           <h3 style="margin:0 0 4px 0;">💵 Physical Register - Cash Payer</h3>
-          <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px 0;">Student ගෙන් Cash අරන් Details දාලා ID එක Generate කරන්න. ඒ ID එක Student ට දෙන්න.</p>
+          <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px 0;">Collect cash from student, enter details and generate ID. Give this ID to the student.</p>
           <form id="phys-reg-form" class="form-grid">
             <div class="field-group"><label class="field-label">Student Name</label><input name="studentName" class="input-control" placeholder="Full Name" required /></div>
             <div class="field-group"><label class="field-label">Student ID</label><input name="studentId" class="input-control" placeholder="ITBNM-XXXX-XXXX" required /></div>
@@ -570,7 +566,7 @@ async function render() {
           const res = await fetch(`${API_BASE}/api/admin/physical-register`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify(payload) });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error}</div>`; return; }
-          document.getElementById("phys-id-result").innerHTML = `<div style="padding:16px;border-radius:12px;background:rgba(16,185,129,0.12);border:1.5px solid rgba(16,185,129,0.5);text-align:center;"><p style="margin:0;">Physical ID for <b>${payload.studentName}</b></p><h2 style="margin:8px 0;letter-spacing:2px;">${data.physicalId}</h2><button id="copy-phys-id-btn" type="button" style="padding:8px 16px;border-radius:8px;background:#22d3ee;color:#000;font-weight:800;border:none;cursor:pointer;">📋 Copy ID</button><p style="font-size:12px;margin:8px 0 0 0;">මේ ID එක Student ට දෙන්න. Student Site එකේ Physical තෝරලා මේ ID එක දාලා QR ගනී.</p></div>`;
+          document.getElementById("phys-id-result").innerHTML = `<div style="padding:16px;border-radius:12px;background:rgba(16,185,129,0.12);border:1.5px solid rgba(16,185,129,0.5);text-align:center;"><p style="margin:0;">Physical ID for <b>${payload.studentName}</b></p><h2 style="margin:8px 0;letter-spacing:2px;overflow-wrap:anywhere;">${data.physicalId}</h2><button id="copy-phys-id-btn" type="button" style="padding:8px 16px;border-radius:8px;background:#22d3ee;color:#000;font-weight:800;border:none;cursor:pointer;">📋 Copy ID</button><p style="font-size:12px;margin:8px 0 0 0;">Give this ID to the student. Student must select Physical Payment and enter this ID to get QR.</p></div>`;
           document.getElementById("copy-phys-id-btn").onclick = (ev) => copyTicketNo(data.physicalId, ev.target);
           e.target.reset(); loadPhysicalIds(); loadAdminStats();
         } catch { msgBox.innerHTML = `<div class="alert-err">Failed to generate.</div>`; }
@@ -581,7 +577,7 @@ async function render() {
           const res = await fetch(`${API_BASE}/api/admin/physical-ids`, { headers: { "x-admin-token": adminToken } });
           const list = await res.json().catch(() => []);
           if (!list.length) { listEl.innerHTML = `<p>No Physical IDs yet.</p>`; return; }
-          listEl.innerHTML = list.slice(0, 20).map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;margin-bottom:8px;background:var(--bg-input);"><span><b>${p.physicalId}</b> - ${p.studentName} (${p.studentId})</span><span style="font-size:12px;padding:4px 10px;border-radius:999px;background:${p.used ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)"};">${p.used ? "✅ USED" : "⏳ ISSUED"}</span></div>`).join("");
+          listEl.innerHTML = list.slice(0, 20).map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;margin-bottom:8px;background:var(--bg-input);"><span style="overflow-wrap:anywhere;"><b>${p.physicalId}</b> - ${p.studentName} (${p.studentId})</span><span style="font-size:12px;padding:4px 10px;border-radius:999px;background:${p.used ? "rgba(16,185,129,0.2)" : "rgba(245,158,11,0.2)"};white-space:nowrap;">${p.used ? "✅ USED" : "⏳ ISSUED"}</span></div>`).join("");
         } catch { listEl.innerHTML = `<p>Failed to load.</p>`; }
       }
       loadPhysicalIds();
