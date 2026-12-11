@@ -9,6 +9,17 @@ const app = document.querySelector("#app");
 const LOGO_CANDIDATES = [logoUrl];
 const CAMPUS_CANDIDATES = [campusUrl];
 
+// ============================================================
+// PAYMENT DETAILS - Real Details
+// ============================================================
+const PAYMENT_DETAILS = {
+  bankName: "People's Bank",
+  accountNumber: "003200150114024",
+  accountName: "R K D V RAJAPAKSHA",
+  branch: "Kandy Branch",
+  amount: "Rs. 100.00",
+};
+
 let themeMode = localStorage.getItem("c2sh_theme_mode") || "dark";
 applyTheme(themeMode);
 
@@ -42,7 +53,6 @@ let scannerLocked = false;
 // SEASONAL ANIMATION SYSTEM - Auto Seasonal Effects
 // December = Snow, Jan 1-2 = Fireworks, Oct = Halloween
 // Feb 14 = Hearts, April = Sinhala New Year Flowers
-// To force test: uncomment return "christmas" below
 // ============================================================
 let seasonalInterval = null;
 
@@ -50,14 +60,12 @@ function getCurrentSeason() {
   const now = new Date();
   const month = now.getMonth() + 1;
   const day = now.getDate();
-
   // For testing, uncomment one line below:
   // return "christmas";
   // return "newyear";
   // return "halloween";
   // return "valentine";
   // return "sinhala-new-year";
-
   if (month === 12) return "christmas";
   if (month === 1 && day <= 2) return "newyear";
   if (month === 10) return "halloween";
@@ -82,20 +90,16 @@ function startSeasonalEffect() {
   const old = document.getElementById("seasonal-layer");
   if (old) old.remove();
   if (seasonalInterval) clearInterval(seasonalInterval);
-
   const season = getCurrentSeason();
   if (season === "none") return;
-
   const layer = document.createElement("div");
   layer.id = "seasonal-layer";
   document.body.appendChild(layer);
-
   if (season === "christmas") {
     seasonalInterval = setInterval(() => {
       createFallingItem(layer, ["❄️", "❅", "✦", "•"], 10, 22, 6, 12, 150);
     }, 450);
   }
-
   if (season === "newyear") {
     seasonalInterval = setInterval(() => {
       const colors = ["#ff004c", "#ffd700", "#00e5ff", "#7cff00", "#ff8c00"];
@@ -114,19 +118,16 @@ function startSeasonalEffect() {
       }
     }, 1500);
   }
-
   if (season === "halloween") {
     seasonalInterval = setInterval(() => {
       createFallingItem(layer, ["🍂", "🍁", "🎃", "🦇"], 16, 26, 6, 11, 300);
     }, 600);
   }
-
   if (season === "valentine") {
     seasonalInterval = setInterval(() => {
       createFallingItem(layer, ["❤️", "💖", "💕"], 14, 24, 6, 10, 350);
     }, 600);
   }
-
   if (season === "sinhala-new-year") {
     seasonalInterval = setInterval(() => {
       createFallingItem(layer, ["🌸", "🌼", "🌺", "✨"], 14, 24, 6, 10, 300);
@@ -693,6 +694,36 @@ async function render() {
 
   if (viewMode === "student") {
     mainContent.innerHTML = `
+      <div style="margin-bottom:18px;padding:0;border-radius:16px;overflow:hidden;border:1.5px solid rgba(34,211,238,0.4);background:linear-gradient(135deg, #0b1220 0%, #082f49 100%);box-shadow:0 10px 30px rgba(0,0,0,0.3);">
+        <div style="padding:14px 18px;background:linear-gradient(90deg, #0891b2, #22d3ee);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span style="font-weight:800;font-size:15px;color:#000;">💳 PAYMENT DETAILS</span>
+          <span style="font-size:12px;font-weight:800;color:#000;background:rgba(255,255,255,0.9);padding:5px 12px;border-radius:999px;">TICKET: ${PAYMENT_DETAILS.amount}</span>
+        </div>
+        <div style="padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);">
+            <div style="font-size:11px;color:#94a3b8;letter-spacing:0.08em;">BANK NAME</div>
+            <div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.bankName}</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);">
+            <div style="font-size:11px;color:#94a3b8;letter-spacing:0.08em;">BRANCH</div>
+            <div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.branch}</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.06);padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);">
+            <div style="font-size:11px;color:#94a3b8;letter-spacing:0.08em;">ACCOUNT NAME</div>
+            <div style="font-weight:700;font-size:15px;margin-top:4px;color:#fff;">${PAYMENT_DETAILS.accountName}</div>
+          </div>
+          <div style="background:rgba(34,211,238,0.12);padding:12px 14px;border-radius:12px;border:1px solid rgba(34,211,238,0.45);">
+            <div style="font-size:11px;color:#22d3ee;letter-spacing:0.08em;font-weight:700;">ACCOUNT NUMBER</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
+              <span style="font-weight:800;font-size:15px;letter-spacing:0.03em;color:#fff;font-family:monospace;">${PAYMENT_DETAILS.accountNumber}</span>
+              <button id="copy-acc-btn" type="button" style="background:#22d3ee;color:#000;border:none;padding:6px 12px;border-radius:8px;font-weight:800;cursor:pointer;font-size:12px;white-space:nowrap;">📋 Copy</button>
+            </div>
+          </div>
+        </div>
+        <div style="padding:0 18px 16px 18px;font-size:12.5px;color:#cbd5e1;line-height:1.6;">
+          ⚠️ <b style="color:#fff;">Important:</b> Transfer <b style="color:#22d3ee;">${PAYMENT_DETAILS.amount}</b> to above account & upload the slip below. Use your <b style="color:#fff;">Student ID</b> as the transfer remark.
+        </div>
+      </div>
       <div style="margin-bottom:16px;padding:14px;border:1.5px solid var(--border-subtle);border-radius:12px;background:var(--bg-input);">
         <p style="margin:0 0 8px 0;font-weight:600;">Already submitted slip? Check your QR status</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -720,6 +751,7 @@ async function render() {
       </form>
       <div id="ticket-output"></div>
     `;
+    document.getElementById("copy-acc-btn").onclick = (e) => copyTicketNo(PAYMENT_DETAILS.accountNumber, e.target);
     document.getElementById("check-ticket-btn").onclick = () => {
       const code = document.getElementById("check-ticket-input").value.trim();
       if (!code) {
