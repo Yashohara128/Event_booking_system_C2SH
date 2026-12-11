@@ -342,7 +342,7 @@ app.get("/api/admin/physical-ids", requireAdmin, async (req, res) => {
   } catch { return res.status(500).json({ error: "Failed to load physical IDs." }); }
 });
 
-app.post("/api/admin/reset-database", requireAdmin, async (req, res) => {
+app.post("/api/admin/reset-database", requireAdmin, requireSuperAdmin, async (req, res) => {
   try {
     const confirmText = (req.body?.confirmText || "").trim();
     if (confirmText !== "RESET") return res.status(400).json({ error: "Type RESET to confirm database reset." });
