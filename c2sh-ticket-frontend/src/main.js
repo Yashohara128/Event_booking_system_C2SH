@@ -48,7 +48,7 @@ let seasonalInterval = null;
 
 function getCurrentSeason() {
   const now = new Date();
-  const month = now.getMonth() + 1; // 1-12
+  const month = now.getMonth() + 1;
   const day = now.getDate();
 
   // For testing, uncomment one line below:
@@ -79,7 +79,6 @@ function createFallingItem(layer, emojis, minSize, maxSize, minDuration, maxDura
 }
 
 function startSeasonalEffect() {
-  // Remove old layer if exists
   const old = document.getElementById("seasonal-layer");
   if (old) old.remove();
   if (seasonalInterval) clearInterval(seasonalInterval);
@@ -91,52 +90,48 @@ function startSeasonalEffect() {
   layer.id = "seasonal-layer";
   document.body.appendChild(layer);
 
- if (season === "christmas") {
-  // Snow falling - Slower / Less snow
-  seasonalInterval = setInterval(() => {
-    createFallingItem(layer, ["❄️", "❅", "✦", "•"], 10, 22, 6, 12, 150);
-  }, 450);
-}
+  if (season === "christmas") {
+    seasonalInterval = setInterval(() => {
+      createFallingItem(layer, ["❄️", "❅", "✦", "•"], 10, 22, 6, 12, 150);
+    }, 450);
+  }
 
   if (season === "newyear") {
-  // Fireworks - Slower, less crowded
-  seasonalInterval = setInterval(() => {
-    const colors = ["#ff004c", "#ffd700", "#00e5ff", "#7cff00", "#ff8c00"];
-    const x = Math.random() * 90 + 5;
-    const y = Math.random() * 40 + 5;
-    for (let i = 0; i < 14; i++) {
-      const p = document.createElement("div");
-      p.className = "season-firework";
-      p.style.left = x + "vw";
-      p.style.top = y + "vh";
-      p.style.background = colors[Math.floor(Math.random() * colors.length)];
-      p.style.setProperty("--tx", (Math.random() * 120 - 60) + "px");
-      p.style.setProperty("--ty", (Math.random() * 120 - 60) + "px");
-      layer.appendChild(p);
-      setTimeout(() => p.remove(), 1300);
-    }
-  }, 1500);
-}
+    seasonalInterval = setInterval(() => {
+      const colors = ["#ff004c", "#ffd700", "#00e5ff", "#7cff00", "#ff8c00"];
+      const x = Math.random() * 90 + 5;
+      const y = Math.random() * 40 + 5;
+      for (let i = 0; i < 14; i++) {
+        const p = document.createElement("div");
+        p.className = "season-firework";
+        p.style.left = x + "vw";
+        p.style.top = y + "vh";
+        p.style.background = colors[Math.floor(Math.random() * colors.length)];
+        p.style.setProperty("--tx", (Math.random() * 120 - 60) + "px");
+        p.style.setProperty("--ty", (Math.random() * 120 - 60) + "px");
+        layer.appendChild(p);
+        setTimeout(() => p.remove(), 1300);
+      }
+    }, 1500);
+  }
 
- if (season === "halloween") {
-  // Leaves - Balanced
-  seasonalInterval = setInterval(() => {
-    createFallingItem(layer, ["🍂", "🍁", "🎃", "🦇"], 16, 26, 6, 11, 300);
-  }, 600);
-}
+  if (season === "halloween") {
+    seasonalInterval = setInterval(() => {
+      createFallingItem(layer, ["🍂", "🍁", "🎃", "🦇"], 16, 26, 6, 11, 300);
+    }, 600);
+  }
 
   if (season === "valentine") {
-  // Hearts - Balanced
-  seasonalInterval = setInterval(() => {
-    createFallingItem(layer, ["❤️", "💖", "💕"], 14, 24, 6, 10, 350);
-  }, 600);
-}
+    seasonalInterval = setInterval(() => {
+      createFallingItem(layer, ["❤️", "💖", "💕"], 14, 24, 6, 10, 350);
+    }, 600);
+  }
 
- if (season === "sinhala-new-year") {
-  // Flowers - Balanced
-  seasonalInterval = setInterval(() => {
-    createFallingItem(layer, ["🌸", "🌼", "🌺", "✨"], 14, 24, 6, 10, 300);
-  }, 600);
+  if (season === "sinhala-new-year") {
+    seasonalInterval = setInterval(() => {
+      createFallingItem(layer, ["🌸", "🌼", "🌺", "✨"], 14, 24, 6, 10, 300);
+    }, 600);
+  }
 }
 
 function applyTheme(mode) {
@@ -238,7 +233,6 @@ async function handleSlipFileSelection(file) {
   return { dataUrl, mimeType: "image/jpeg", fileName: file.name };
 }
 
-// Copy + Auto Fill
 async function copyTicketNo(ticketNumber, btnEl) {
   try {
     await navigator.clipboard.writeText(ticketNumber);
@@ -1151,6 +1145,5 @@ async function render() {
   }
 }
 
-// Start seasonal effect first, then render
 startSeasonalEffect();
 render();
