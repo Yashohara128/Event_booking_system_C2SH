@@ -82,6 +82,7 @@ body {
   color: var(--text-primary);
   position: relative;
   transition: background-color 0.25s ease, color 0.25s ease;
+  overflow-x: hidden;
 }
 
 .bg-campus-layer {
@@ -148,6 +149,7 @@ body {
   padding: 28px;
   box-shadow: var(--card-shadow);
   transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  overflow: hidden;
 }
 
 @media (max-width: 640px) {
@@ -171,6 +173,8 @@ body {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
+  flex: 1;
 }
 
 .header-logo-img {
@@ -182,6 +186,7 @@ body {
   background: var(--bg-input);
   box-shadow: 0 0 24px rgba(34, 211, 238, 0.22);
   display: block;
+  flex-shrink: 0;
 }
 
 .shield-badge {
@@ -197,6 +202,7 @@ body {
   font-weight: 700;
   font-size: 14px;
   box-shadow: 0 0 24px rgba(34, 211, 238, 0.16);
+  flex-shrink: 0;
 }
 
 .header-actions {
@@ -220,6 +226,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+  white-space: nowrap;
 }
 
 .theme-toggle-btn:hover {
@@ -242,6 +249,7 @@ body {
   background: rgba(16, 185, 129, 0.12);
   color: var(--emerald);
   border: 1px solid rgba(16, 185, 129, 0.3);
+  white-space: nowrap;
 }
 
 .status-dot {
@@ -250,6 +258,7 @@ body {
   border-radius: 50%;
   background: var(--emerald);
   box-shadow: 0 0 8px var(--emerald);
+  flex-shrink: 0;
 }
 
 .hero-strip {
@@ -270,12 +279,14 @@ body {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
+  line-height: 1.5;
 }
 
 .hero-subtitle {
   font-size: 12px;
   color: var(--text-secondary);
   margin-top: 2px;
+  line-height: 1.5;
 }
 
 .role-badge {
@@ -285,6 +296,7 @@ body {
   padding: 5px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-hero);
+  white-space: nowrap;
 }
 
 .operator-bar {
@@ -300,6 +312,11 @@ body {
   border-radius: 10px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
+}
+
+.operator-bar span {
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 .form-grid {
@@ -318,6 +335,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .field-full {
@@ -341,6 +359,7 @@ body {
   font-size: 14px;
   font-family: inherit;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  min-width: 0;
 }
 
 .input-control:focus {
@@ -365,6 +384,7 @@ body {
 .file-input-control {
   font-size: 13px;
   color: var(--text-secondary);
+  width: 100%;
 }
 
 .slip-preview-img {
@@ -374,6 +394,7 @@ body {
   border-radius: 10px;
   object-fit: contain;
   border: 1px solid var(--border-subtle);
+  max-width: 100%;
 }
 
 .btn-primary {
@@ -411,6 +432,7 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .seg-tabs {
@@ -434,6 +456,7 @@ body {
   font-size: 13px;
   cursor: pointer;
   transition: all 0.18s ease;
+  white-space: nowrap;
 }
 
 .seg-btn.active {
@@ -480,6 +503,7 @@ body {
   font-size: 13.5px;
   color: var(--text-primary);
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .alert-err {
@@ -491,6 +515,7 @@ body {
   font-size: 13.5px;
   font-weight: 500;
   margin-bottom: 16px;
+  overflow-wrap: anywhere;
 }
 
 .alert-ok {
@@ -502,6 +527,7 @@ body {
   font-size: 13.5px;
   font-weight: 500;
   margin-bottom: 16px;
+  overflow-wrap: anywhere;
 }
 
 .footer-bar {
@@ -533,9 +559,7 @@ body {
 }
 
 /* ============================================================ */
-/* SEASONAL EFFECTS - Auto Seasonal Animations */
-/* Christmas Snow / New Year Fireworks / Halloween / Valentine */
-/* Controlled by getCurrentSeason() in main.js */
+/* SEASONAL EFFECTS */
 /* ============================================================ */
 
 #seasonal-layer {
@@ -546,7 +570,6 @@ body {
   overflow: hidden;
 }
 
-/* Falling items - Snowflakes, Leaves, Hearts, Flowers */
 .season-flake {
   position: absolute;
   top: -30px;
@@ -557,18 +580,11 @@ body {
 }
 
 @keyframes season-fall {
-  0% {
-    transform: translateY(0) translateX(0) rotate(0deg);
-  }
-  50% {
-    transform: translateY(55vh) translateX(25px) rotate(180deg);
-  }
-  100% {
-    transform: translateY(110vh) translateX(-15px) rotate(360deg);
-  }
+  0% { transform: translateY(0) translateX(0) rotate(0deg); }
+  50% { transform: translateY(55vh) translateX(25px) rotate(180deg); }
+  100% { transform: translateY(110vh) translateX(-15px) rotate(360deg); }
 }
 
-/* Fireworks particles for New Year */
 .season-firework {
   position: absolute;
   width: 6px;
@@ -579,21 +595,174 @@ body {
 }
 
 @keyframes season-explode {
-  0% {
-    transform: scale(0);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) translate(var(--tx), var(--ty));
-    opacity: 0;
-  }
+  0% { transform: scale(0); opacity: 1; }
+  100% { transform: scale(1) translate(var(--tx), var(--ty)); opacity: 0; }
 }
 
-/* Reduce motion for users who prefer it */
 @media (prefers-reduced-motion: reduce) {
   .season-flake,
   .season-firework {
     animation: none;
     display: none;
+  }
+}
+
+/* ============================================================ */
+/* NEW FIX - Mobile + PC Optimize + Payment Box + No Overflow   */
+/* ============================================================ */
+
+/* Payment Box - PC 2 columns, Mobile 1 column */
+.pay-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 18px;
+}
+
+.pay-acc-no {
+  font-weight: 800;
+  font-size: 15px;
+  color: #fff;
+  font-family: "JetBrains Mono", monospace;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.pay-acc-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Admin Stats Box */
+#admin-stats-box {
+  overflow-wrap: anywhere;
+}
+
+/* QR Reader - Mobile fix */
+#qr-reader {
+  width: 100% !important;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+}
+#qr-reader video {
+  width: 100% !important;
+  max-width: 100%;
+  object-fit: cover;
+}
+
+/* ===== MOBILE - Under 640px ===== */
+@media (max-width: 640px) {
+  .shell-wrap {
+    padding: 12px 10px 28px;
+  }
+  .main-card {
+    padding: 16px;
+  }
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .brand-lockup {
+    flex-wrap: wrap;
+  }
+  .brand-lockup h1 {
+    font-size: 17px !important;
+    line-height: 1.3;
+  }
+  .header-logo-img {
+    width: 52px;
+    height: 52px;
+  }
+  .header-actions {
+    width: 100%;
+  }
+  .hero-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px;
+  }
+  .hero-title {
+    font-size: 15px;
+  }
+  /* Tabs - Scroll, No Overflow */
+  .seg-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .seg-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .seg-btn {
+    flex: 0 0 auto;
+    font-size: 12.5px;
+    padding: 10px 14px;
+  }
+  /* Payment - 1 Column on Mobile */
+  .pay-grid {
+    grid-template-columns: 1fr !important;
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+  .pay-acc-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+  .pay-acc-no {
+    font-size: 16px !important;
+  }
+  #copy-acc-btn {
+    width: 100% !important;
+    padding: 10px !important;
+  }
+  /* Operator Bar - Email No Overflow */
+  .operator-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  /* Stats - 2 Columns */
+  #admin-stats-box {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+    font-size: 12px !important;
+  }
+  .pass-preview {
+    padding: 16px;
+  }
+  .footer-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .season-flake {
+    opacity: 0.7;
+  }
+}
+
+/* ===== TABLET - 641 to 900px ===== */
+@media (min-width: 641px) and (max-width: 900px) {
+  .shell-wrap {
+    padding: 24px 16px 36px;
+  }
+  .main-card {
+    max-width: 680px;
+  }
+}
+
+/* ===== PC - Over 900px - Smooth Center ===== */
+@media (min-width: 901px) {
+  .shell-wrap {
+    padding: 36px 16px 48px;
+  }
+  .main-card {
+    max-width: 780px;
   }
 }
