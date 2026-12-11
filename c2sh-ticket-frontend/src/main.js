@@ -16,11 +16,9 @@ const PAYMENT_DETAILS = {
   amount: "Rs. 100.00",
 };
 
-// Professional SVG Icons - No Emoji
 const ICONS = {
   card: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
   copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
-  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>',
   shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
   bank: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
 };
@@ -58,7 +56,6 @@ function getCurrentSeason() {
   if (month === 4) return "sinhala-new-year";
   return "none";
 }
-// Professional falling dots - No Emoji
 function createFallingDot(layer, color, minSize, maxSize, minDuration, maxDuration) {
   if (layer.children.length > 60) return;
   const el = document.createElement("div");
@@ -427,7 +424,6 @@ async function render() {
     document.getElementById("pay-online-btn").onclick = () => { paymentMode = "online"; render(); };
     document.getElementById("pay-physical-btn").onclick = () => { paymentMode = "physical"; render(); };
 
-    // PHYSICAL - Only ID Needed, No Form Fill, No Slip Check
     document.getElementById("phys-generate-btn")?.addEventListener("click", async () => {
       const physicalId = document.getElementById("physical-id-input").value.trim().toUpperCase();
       const out = document.getElementById("phys-output");
@@ -463,7 +459,6 @@ async function render() {
       finally { btn.disabled = false; btn.textContent = "Generate QR Ticket"; }
     });
 
-    // ONLINE - Unchanged Flow
     document.getElementById("check-ticket-btn")?.addEventListener("click", () => {
       const code = document.getElementById("check-ticket-input").value.trim();
       if (!code) { msgBox.innerHTML = `<div class="alert-err">Enter Ticket No first.</div>`; return; }
@@ -512,26 +507,26 @@ async function render() {
     document.getElementById("atab-reset").onclick = () => { authSubTab = "reset"; resetStep = "request"; render(); };
     const authSub = document.getElementById("auth-subcontent");
     if (authSubTab === "register") {
-      authSub.innerHTML = `<form id="admin-register-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Full Name</label><input name="name" class="input-control" placeholder="Full Name" required /></div><div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><label class="field-label">Private Gmail</label><input name="privateMail" type="email" class="input-control" placeholder="name@gmail.com" required /></div><div class="field-group field-full"><label class="field-label">Create Password</label><input name="password" type="password" class="input-control" placeholder="Min 6 chars" minlength="6" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Create Admin Account</button></div></form>`;
+      authSub.innerHTML = `<form id="admin-register-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Full Name</label><input name="name" class="input-control" placeholder="Full Name" required /></div><div class="field-group field-full"><label class="field-label">Admin Email (Campus Mail)</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><label class="field-label">Private Gmail (For Password Reset Code)</label><input name="privateMail" type="email" class="input-control" placeholder="name@gmail.com" required /><p style="font-size:12px;color:var(--text-secondary);margin:4px 0 0 0;line-height:1.5;">Reset code will be sent to this Private Gmail. Campus Mail blocks outside emails.</p></div><div class="field-group field-full"><label class="field-label">Create Password</label><input name="password" type="password" class="input-control" placeholder="Min 6 chars" minlength="6" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Create Admin Account</button></div></form>`;
       document.getElementById("admin-register-form").addEventListener("submit", async (e) => {
         e.preventDefault(); msgBox.innerHTML = ""; const fd = new FormData(e.target);
         try { const res = await fetch(`${API_BASE}/api/admin/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: fd.get("name"), email: fd.get("email"), privateMail: fd.get("privateMail"), password: fd.get("password") }) }); const data = await res.json().catch(() => ({})); if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Failed"}</div>`; return; } msgBox.innerHTML = `<div class="alert-ok">${data.message}</div>`; authSubTab = "login"; render(); } catch { msgBox.innerHTML = `<div class="alert-err">Unable to connect.</div>`; }
       });
     } else if (authSubTab === "login") {
-      authSub.innerHTML = `<form id="admin-login-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><label class="field-label">Password</label><input name="password" type="password" class="input-control" placeholder="Enter password" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Login</button></div></form>`;
+      authSub.innerHTML = `<form id="admin-login-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Admin Email (Campus Mail)</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><label class="field-label">Password</label><input name="password" type="password" class="input-control" placeholder="Enter password" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Login</button></div></form>`;
       document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
         e.preventDefault(); msgBox.innerHTML = ""; const fd = new FormData(e.target);
         try { const res = await fetch(`${API_BASE}/api/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: fd.get("email"), password: fd.get("password") }) }); const data = await res.json().catch(() => ({})); if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error || "Invalid"}</div>`; return; } adminToken = data.token; currentAdmin = data.admin; sessionStorage.setItem("c2sh_admin_token", adminToken); sessionStorage.setItem("c2sh_admin_user", JSON.stringify(currentAdmin)); viewMode = "admin_panel"; render(); } catch { msgBox.innerHTML = `<div class="alert-err">Unable to connect.</div>`; }
       });
     } else {
       if (resetStep === "request") {
-        authSub.innerHTML = `<form id="forgot-password-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Enter Your Campus Mail</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Send Reset Code</button></div></form>`;
+        authSub.innerHTML = `<form id="forgot-password-form" class="form-grid"><div class="field-group field-full"><label class="field-label">Enter Your Campus Mail</label><input name="email" type="email" class="input-control" placeholder="ITBNM-2516-0015@horizoncampus.edu.lk" required /><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0 0;line-height:1.6;">This is only to identify your account.<br><b style="color:var(--text-primary);">Reset code will be sent to your Private Gmail</b> saved during registration, not to Campus Mail. Campus Mail blocks outside emails.</p></div><div class="field-group field-full"><button type="submit" class="btn-primary">Send Reset Code to Private Gmail</button></div></form>`;
         document.getElementById("forgot-password-form").addEventListener("submit", async (e) => {
           e.preventDefault(); msgBox.innerHTML = ""; const fd = new FormData(e.target); const email = String(fd.get("email") || "").trim();
           try { const res = await fetch(`${API_BASE}/api/admin/forgot-password`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }); const data = await res.json().catch(() => ({})); if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error}</div>`; return; } resetAdminEmail = email; resetStep = "verify"; msgBox.innerHTML = `<div class="alert-ok">${data.message}</div>`; render(); } catch { msgBox.innerHTML = `<div class="alert-err">Unable to connect.</div>`; }
         });
       } else {
-        authSub.innerHTML = `<form id="reset-password-form" class="form-grid"><p style="font-size:13px;">Code sent for: <strong style="color:var(--emerald);">${resetAdminEmail}</strong></p><div class="field-group field-full"><label class="field-label">Admin Email</label><input name="email" type="email" class="input-control" required /></div><div class="field-group field-full"><label class="field-label">6-Digit Code</label><input name="code" class="input-control" maxlength="6" required /></div><div class="field-group field-full"><label class="field-label">New Password</label><input name="newPassword" type="password" class="input-control" minlength="6" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Update Password</button></div></form>`;
+        authSub.innerHTML = `<form id="reset-password-form" class="form-grid"><p style="font-size:13px;line-height:1.6;">Code sent for: <strong style="color:var(--emerald);">${resetAdminEmail}</strong><br><span style="color:var(--text-secondary);font-size:12px;">Check your Private Gmail (not Campus Mail) for the 6-digit code. Check Spam folder too.</span></p><div class="field-group field-full"><label class="field-label">Admin Email (Campus Mail)</label><input name="email" type="email" class="input-control" required /></div><div class="field-group field-full"><label class="field-label">6-Digit Code (From Private Gmail)</label><input name="code" class="input-control" maxlength="6" required /></div><div class="field-group field-full"><label class="field-label">New Password</label><input name="newPassword" type="password" class="input-control" minlength="6" required /></div><div class="field-group field-full"><button type="submit" class="btn-primary">Update Password</button></div></form>`;
         document.getElementById("reset-password-form").addEventListener("submit", async (e) => {
           e.preventDefault(); msgBox.innerHTML = ""; const fd = new FormData(e.target);
           try { const res = await fetch(`${API_BASE}/api/admin/reset-password`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: fd.get("email"), code: fd.get("code"), newPassword: fd.get("newPassword") }) }); const data = await res.json().catch(() => ({})); if (!res.ok) { msgBox.innerHTML = `<div class="alert-err">${data.error}</div>`; return; } resetStep = "request"; authSubTab = "login"; msgBox.innerHTML = `<div class="alert-ok">${data.message}</div>`; render(); } catch { msgBox.innerHTML = `<div class="alert-err">Unable to connect.</div>`; }
