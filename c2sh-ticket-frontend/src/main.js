@@ -99,45 +99,44 @@ function startSeasonalEffect() {
 }
 
   if (season === "newyear") {
-    // Fireworks
-    seasonalInterval = setInterval(() => {
-      const colors = ["#ff004c", "#ffd700", "#00e5ff", "#7cff00", "#ff8c00"];
-      const x = Math.random() * 90 + 5;
-      const y = Math.random() * 40 + 5;
-      for (let i = 0; i < 20; i++) {
-        const p = document.createElement("div");
-        p.className = "season-firework";
-        p.style.left = x + "vw";
-        p.style.top = y + "vh";
-        p.style.background = colors[Math.floor(Math.random() * colors.length)];
-        p.style.setProperty("--tx", (Math.random() * 120 - 60) + "px");
-        p.style.setProperty("--ty", (Math.random() * 120 - 60) + "px");
-        layer.appendChild(p);
-        setTimeout(() => p.remove(), 1300);
-      }
-    }, 800);
-  }
+  // Fireworks - Slower, less crowded
+  seasonalInterval = setInterval(() => {
+    const colors = ["#ff004c", "#ffd700", "#00e5ff", "#7cff00", "#ff8c00"];
+    const x = Math.random() * 90 + 5;
+    const y = Math.random() * 40 + 5;
+    for (let i = 0; i < 14; i++) {
+      const p = document.createElement("div");
+      p.className = "season-firework";
+      p.style.left = x + "vw";
+      p.style.top = y + "vh";
+      p.style.background = colors[Math.floor(Math.random() * colors.length)];
+      p.style.setProperty("--tx", (Math.random() * 120 - 60) + "px");
+      p.style.setProperty("--ty", (Math.random() * 120 - 60) + "px");
+      layer.appendChild(p);
+      setTimeout(() => p.remove(), 1300);
+    }
+  }, 1500);
+}
 
-  if (season === "halloween") {
-    // Falling leaves / pumpkins / bats
-    seasonalInterval = setInterval(() => {
-      createFallingItem(layer, ["🍂", "🍁", "🎃", "🦇"], 16, 30, 5, 10, 300);
-    }, 300);
-  }
+ if (season === "halloween") {
+  // Leaves - Balanced
+  seasonalInterval = setInterval(() => {
+    createFallingItem(layer, ["🍂", "🍁", "🎃", "🦇"], 16, 26, 6, 11, 300);
+  }, 600);
+}
 
   if (season === "valentine") {
-    // Falling hearts
-    seasonalInterval = setInterval(() => {
-      createFallingItem(layer, ["❤️", "💖", "💕"], 14, 28, 4, 8, 350);
-    }, 350);
-  }
+  // Hearts - Balanced
+  seasonalInterval = setInterval(() => {
+    createFallingItem(layer, ["❤️", "💖", "💕"], 14, 24, 6, 10, 350);
+  }, 600);
+}
 
-  if (season === "sinhala-new-year") {
-    // Falling flowers for Sinhala New Year
-    seasonalInterval = setInterval(() => {
-      createFallingItem(layer, ["🌸", "🌼", "🌺", "✨"], 14, 26, 4, 9, 300);
-    }, 300);
-  }
+ if (season === "sinhala-new-year") {
+  // Flowers - Balanced
+  seasonalInterval = setInterval(() => {
+    createFallingItem(layer, ["🌸", "🌼", "🌺", "✨"], 14, 24, 6, 10, 300);
+  }, 600);
 }
 
 function applyTheme(mode) {
