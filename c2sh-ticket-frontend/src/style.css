@@ -493,6 +493,17 @@ body {
   margin-bottom: 16px;
 }
 
+.alert-ok {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: var(--emerald);
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-bottom: 16px;
+}
+
 .footer-bar {
   margin-top: 28px;
   padding-top: 16px;
@@ -519,4 +530,70 @@ body {
 
 .link-subtle:hover {
   color: var(--cyan);
+}
+
+/* ============================================================ */
+/* SEASONAL EFFECTS - Auto Seasonal Animations */
+/* Christmas Snow / New Year Fireworks / Halloween / Valentine */
+/* Controlled by getCurrentSeason() in main.js */
+/* ============================================================ */
+
+#seasonal-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+}
+
+/* Falling items - Snowflakes, Leaves, Hearts, Flowers */
+.season-flake {
+  position: absolute;
+  top: -30px;
+  pointer-events: none;
+  animation: season-fall linear infinite;
+  opacity: 0.9;
+  will-change: transform;
+}
+
+@keyframes season-fall {
+  0% {
+    transform: translateY(0) translateX(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(55vh) translateX(25px) rotate(180deg);
+  }
+  100% {
+    transform: translateY(110vh) translateX(-15px) rotate(360deg);
+  }
+}
+
+/* Fireworks particles for New Year */
+.season-firework {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: season-explode 1.2s ease-out forwards;
+}
+
+@keyframes season-explode {
+  0% {
+    transform: scale(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translate(var(--tx), var(--ty));
+    opacity: 0;
+  }
+}
+
+/* Reduce motion for users who prefer it */
+@media (prefers-reduced-motion: reduce) {
+  .season-flake,
+  .season-firework {
+    animation: none;
+    display: none;
+  }
 }
