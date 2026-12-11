@@ -91,12 +91,12 @@ function startSeasonalEffect() {
   layer.id = "seasonal-layer";
   document.body.appendChild(layer);
 
-  if (season === "christmas") {
-    // Snow falling
-    seasonalInterval = setInterval(() => {
-      createFallingItem(layer, ["❄️", "❅", "✦", "•"], 10, 28, 4, 10, 150);
-    }, 150);
-  }
+ if (season === "christmas") {
+  // Snow falling - Slower / Less snow
+  seasonalInterval = setInterval(() => {
+    createFallingItem(layer, ["❄️", "❅", "✦", "•"], 10, 22, 6, 12, 150);
+  }, 450);
+}
 
   if (season === "newyear") {
     // Fireworks
