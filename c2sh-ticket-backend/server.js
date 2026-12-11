@@ -68,6 +68,7 @@ const memoryTickets = new Map();
 const memoryPhysical = new Map();
 const memoryAdmins = new Map();
 const memoryResetCodes = new Map();
+const memoryPhysicalIds = new Map(); // NEW - Physical ID Register
 
 const ALLOWED_ADMIN_EMAILS = (process.env.ALLOWED_ADMIN_EMAILS || "")
   .split(",")
@@ -199,31 +200,19 @@ function validateSlip(slipUrl, slipMimeType) {
   };
 }
 
-// Firestore එකේ Collection එකක් ඔක්කොම Delete කරන helper එක
-// Batch එකකට 500යි, ඒ නිසා 500 ගානේ Delete කරනවා
 async function deleteCollectionInBatches(collectionName) {
   let totalDeleted = 0;
-
   while (true) {
-    const snap = await db
-      .collection(collectionName)
-      .limit(500)
-      .get();
-
+    const snap = await db.collection(collectionName).limit(500).get();
     if (snap.empty) break;
-
     const batch = db.batch();
     snap.docs.forEach((doc) => {
       batch.delete(doc.ref);
     });
     await batch.commit();
-
     totalDeleted += snap.size;
-
-    // 500ට වඩා අඩු නම් ඉවරයි
     if (snap.size < 500) break;
   }
-
   return totalDeleted;
 }
 
@@ -237,47 +226,28 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// ============================================================
-// ADMIN REGISTER - Private Mail Rule
-// ============================================================
 app.post("/api/admin/register", async (req, res) => {
   try {
     const name = (req.body?.name || "").trim();
     const email = (req.body?.email || "").trim().toLowerCase();
     const privateMail = (req.body?.privateMail || "").trim().toLowerCase();
     const password = req.body?.password || "";
-
     if (!name || !email || !password) {
-      return res
-        .status(400)
-        .json({ error: "Name, email, and password are required." });
+      return res.status(400).json({ error: "Name, email, and password are required." });
     }
-
     if (!privateMail || !isValidEmail(privateMail)) {
-      return res.status(400).json({
-        error: "Private Gmail is required for password recovery.",
-      });
+      return res.status(400).json({ error: "Private Gmail is required for password recovery." });
     }
-
     if (password.length < 6) {
-      return res
-        .status(400)
-        .json({ error: "Password must be at least 6 characters." });
+      return res.status(400).json({ error: "Password must be at least 6 characters." });
     }
-
     if (!isEmailAllowed(email)) {
-      return res.status(403).json({
-        error: "This email is not on the C²SH authorized admin allowlist.",
-      });
+      return res.status(403).json({ error: "This email is not on the C²SH authorized admin allowlist." });
     }
-
     const existing = await getAdminByEmail(email);
     if (existing) {
-      return res.status(409).json({
-        error: "An account already exists for this email. Please log in instead.",
-      });
+      return res.status(409).json({ error: "An account already exists for this email. Please log in instead." });
     }
-
     const record = {
       name,
       email,
@@ -286,17 +256,10 @@ app.post("/api/admin/register", async (req, res) => {
       role: "admin",
       createdAt: new Date().toISOString(),
     };
-
     await saveAdmin(record);
-
     return res.status(201).json({
       message: "Admin account created successfully. You can now log in.",
-      admin: {
-        name: record.name,
-        email: record.email,
-        role: record.role,
-        privateMail: record.privateMail,
-      },
+      admin: { name: record.name, email: record.email, role: record.role, privateMail: record.privateMail },
     });
   } catch (err) {
     console.error("Admin register error:", err);
@@ -304,37 +267,23 @@ app.post("/api/admin/register", async (req, res) => {
   }
 });
 
-// ============================================================
-// ADMIN LOGIN - hasRecoveryMail එකත් එවනවා
-// ============================================================
 app.post("/api/admin/login", async (req, res) => {
   try {
     const email = (req.body?.email || "").trim().toLowerCase();
     const password = req.body?.password || "";
-
     if (!email || !password) {
-      return res
-        .status(400)
-        .json({ error: "Email and password are required." });
+      return res.status(400).json({ error: "Email and password are required." });
     }
-
     if (!isEmailAllowed(email)) {
-      return res
-        .status(403)
-        .json({ error: "This email is not authorized for admin access." });
+      return res.status(403).json({ error: "This email is not authorized for admin access." });
     }
-
     const adminRecord = await getAdminByEmail(email);
     if (!adminRecord) {
-      return res.status(404).json({
-        error: "No admin account found for this email. Please register first.",
-      });
+      return res.status(404).json({ error: "No admin account found for this email. Please register first." });
     }
-
     if (!verifyPassword(password, adminRecord.passwordHash)) {
       return res.status(401).json({ error: "Incorrect password." });
     }
-
     const adminUser = {
       name: adminRecord.name,
       email: adminRecord.email,
@@ -342,9 +291,7 @@ app.post("/api/admin/login", async (req, res) => {
       hasRecoveryMail: !!adminRecord.privateMail,
       privateMail: adminRecord.privateMail || "",
     };
-
     const token = signToken(adminUser);
-
     return res.json({ token, admin: adminUser });
   } catch (err) {
     console.error("Admin login error:", err);
@@ -352,198 +299,104 @@ app.post("/api/admin/login", async (req, res) => {
   }
 });
 
-// ============================================================
-// FORGOT PASSWORD - Code යන්නේ Save වෙලා තියෙන Private Mail එකට විතරයි
-// Hacker අලුතෙන් දාන mail එකකට යන්නේ නෑ
-// ============================================================
 app.post("/api/admin/forgot-password", async (req, res) => {
   try {
     const email = (req.body?.email || "").trim().toLowerCase();
-
-    if (!email) {
-      return res
-        .status(400)
-        .json({ error: "Please enter your Campus Mail." });
-    }
-
-    if (!isValidEmail(email)) {
-      return res
-        .status(400)
-        .json({ error: "Please enter a valid Campus Mail." });
-    }
-
+    if (!email) return res.status(400).json({ error: "Please enter your Campus Mail." });
+    if (!isValidEmail(email)) return res.status(400).json({ error: "Please enter a valid Campus Mail." });
     const adminRecord = await getAdminByEmail(email);
-
     if (!adminRecord) {
-      // Hacker ට account තියෙනවද කියලා දැනගන්න බැරි වෙන්න
-      // එකම message එක දෙනවා
-      return res.json({
-        message:
-          "If this Campus Mail is registered, reset code sent to your Private Gmail.",
-      });
+      return res.json({ message: "If this Campus Mail is registered, reset code sent to your Private Gmail." });
     }
-
     if (!adminRecord.privateMail) {
-      return res.status(400).json({
-        error:
-          "No Recovery Gmail set for this account. Login and set Recovery Gmail first.",
-      });
+      return res.status(400).json({ error: "No Recovery Gmail set for this account. Login and set Recovery Gmail first." });
     }
-
     const recipientEmail = adminRecord.privateMail.toLowerCase();
-
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const expiresAt = Date.now() + 10 * 60 * 1000;
-
-    const resetPayload = {
-      adminEmail: email,
-      recipientEmail: recipientEmail,
-      code: code,
-      expiresAt: expiresAt,
-      used: false,
-    };
-
+    const resetPayload = { adminEmail: email, recipientEmail: recipientEmail, code: code, expiresAt: expiresAt, used: false };
     if (db) {
       await db.collection("password_resets").doc(email).set(resetPayload);
     } else {
       memoryResetCodes.set(email, resetPayload);
     }
-
     if (mailer) {
       await mailer.sendMail({
         from: '"C2SH Ticket System" <' + process.env.SMTP_USER + ">",
         to: recipientEmail,
         subject: "C2SH Admin Password Reset Code",
-        text:
-          "Your C2SH Admin password reset code is: " +
-          code +
-          "\nThis code expires in 10 minutes.",
-        html:
-          "<p>Your <strong>C2SH Admin</strong> password reset code is:</p><h2 style='letter-spacing:4px;'>" +
-          code +
-          "</h2><p>This code expires in 10 minutes.</p>",
+        text: "Your C2SH Admin password reset code is: " + code + "\nThis code expires in 10 minutes.",
+        html: "<p>Your <strong>C2SH Admin</strong> password reset code is:</p><h2 style='letter-spacing:4px;'>" + code + "</h2><p>This code expires in 10 minutes.</p>",
       });
     } else {
-      console.log(
-        "[DEV RESET CODE] Sent to: " + recipientEmail + " | Code: " + code
-      );
+      console.log("[DEV RESET CODE] Sent to: " + recipientEmail + " | Code: " + code);
     }
-
     const masked = recipientEmail.replace(/(.{2}).*(@.*)/, "$1***$2");
-
-    return res.json({
-      message: "Reset code sent to your Private Gmail: " + masked,
-    });
+    return res.json({ message: "Reset code sent to your Private Gmail: " + masked });
   } catch (err) {
     console.error("Forgot password error:", err);
     return res.status(500).json({ error: "Failed to send reset code." });
   }
 });
 
-// ============================================================
-// RESET PASSWORD - Campus Mail එකෙන් විතරක් Verify කරනවා
-// ============================================================
 app.post("/api/admin/reset-password", async (req, res) => {
   try {
     const email = (req.body?.email || "").trim().toLowerCase();
     const code = (req.body?.code || "").trim();
     const newPassword = req.body?.newPassword || "";
-
     if (!email || !code || !newPassword) {
-      return res.status(400).json({
-        error: "Admin email, reset code, and new password are required.",
-      });
+      return res.status(400).json({ error: "Admin email, reset code, and new password are required." });
     }
-
     if (newPassword.length < 6) {
-      return res.status(400).json({
-        error: "New password must be at least 6 characters.",
-      });
+      return res.status(400).json({ error: "New password must be at least 6 characters." });
     }
-
-    // PrivateEmail input එක අයින් කරලා
-    // Campus Mail එකෙන් විතරක් බලනවා
     const lookupEmail = email;
-
     let resetDoc = null;
-
     if (db) {
-      const snap = await db
-        .collection("password_resets")
-        .doc(lookupEmail)
-        .get();
+      const snap = await db.collection("password_resets").doc(lookupEmail).get();
       if (snap.exists) resetDoc = snap.data();
     } else {
       resetDoc = memoryResetCodes.get(lookupEmail) || null;
     }
-
     if (!resetDoc || resetDoc.used) {
-      return res
-        .status(400)
-        .json({ error: "Invalid or already used reset code." });
+      return res.status(400).json({ error: "Invalid or already used reset code." });
     }
-
     if (Date.now() > resetDoc.expiresAt) {
-      return res
-        .status(400)
-        .json({ error: "Reset code has expired. Request a new code." });
+      return res.status(400).json({ error: "Reset code has expired. Request a new code." });
     }
-
     if (resetDoc.code !== code) {
       return res.status(400).json({ error: "Incorrect reset code." });
     }
-
     const adminRecord = await getAdminByEmail(email);
-    if (!adminRecord) {
-      return res.status(404).json({ error: "Admin account not found." });
-    }
-
+    if (!adminRecord) return res.status(404).json({ error: "Admin account not found." });
     adminRecord.passwordHash = hashPassword(newPassword);
     adminRecord.updatedAt = new Date().toISOString();
     await saveAdmin(adminRecord);
-
     const markedUsed = { ...resetDoc, used: true };
-
     if (db) {
-      await db
-        .collection("password_resets")
-        .doc(lookupEmail)
-        .set(markedUsed);
+      await db.collection("password_resets").doc(lookupEmail).set(markedUsed);
     } else {
       memoryResetCodes.set(lookupEmail, markedUsed);
     }
-
-    return res.json({
-      message: "Password reset successful. Please log in with your new password.",
-    });
+    return res.json({ message: "Password reset successful. Please log in with your new password." });
   } catch (err) {
     console.error("Reset password error:", err);
     return res.status(500).json({ error: "Failed to reset password." });
   }
 });
 
-// ============================================================
-// MIGRATION - පරණ Admin ලට Private Mail එක add කරන්න
-// ============================================================
 app.post("/api/admin/set-recovery-mail", requireAdmin, async (req, res) => {
   try {
     const privateMail = (req.body?.privateMail || "").trim().toLowerCase();
-
     if (!privateMail || !isValidEmail(privateMail)) {
       return res.status(400).json({ error: "Enter valid Private Gmail." });
     }
-
     const adminEmail = (req.admin.email || "").toLowerCase();
     const rec = await getAdminByEmail(adminEmail);
-
-    if (!rec) {
-      return res.status(404).json({ error: "Admin not found." });
-    }
-
+    if (!rec) return res.status(404).json({ error: "Admin not found." });
     rec.privateMail = privateMail;
     rec.updatedAt = new Date().toISOString();
     await saveAdmin(rec);
-
     return res.json({ message: "Recovery Gmail saved: " + privateMail });
   } catch (err) {
     console.error("Set recovery error:", err);
@@ -552,46 +405,84 @@ app.post("/api/admin/set-recovery-mail", requireAdmin, async (req, res) => {
 });
 
 // ============================================================
-// DANGER: DATABASE RESET - Admin විතරයි
-// Tickets + Physical + Resets Delete වෙනවා
-// Admins Delete වෙන්නේ නෑ
+// NEW: PHYSICAL ID REGISTER - Admin creates ID for cash payer
 // ============================================================
+app.post("/api/admin/physical-register", requireAdmin, async (req, res) => {
+  try {
+    const { studentName, faculty, studentId, studentMail, phoneNo, personalMail } = req.body || {};
+    if (!studentName?.trim() || !faculty?.trim() || !studentId?.trim() || !studentMail?.trim() || !phoneNo?.trim() || !personalMail?.trim()) {
+      return res.status(400).json({ error: "All student fields are required." });
+    }
+    const physicalId = `PHYS-${uuidv4().slice(0, 6).toUpperCase()}`;
+    const record = {
+      physicalId,
+      studentName: studentName.trim(),
+      faculty: faculty.trim(),
+      studentId: studentId.trim(),
+      studentMail: studentMail.trim().toLowerCase(),
+      phoneNo: phoneNo.trim(),
+      personalMail: personalMail.trim().toLowerCase(),
+      status: "ISSUED",
+      used: false,
+      createdBy: req.admin.email,
+      createdAt: new Date().toISOString(),
+    };
+    if (db) {
+      await db.collection("physical_ids").doc(physicalId).set(record);
+    } else {
+      memoryPhysicalIds.set(physicalId, record);
+    }
+    return res.status(201).json({ physicalId, message: "Physical ID generated. Give this to student." });
+  } catch (err) {
+    console.error("Physical register error:", err);
+    return res.status(500).json({ error: "Failed to generate Physical ID." });
+  }
+});
+
+// NEW: Get all Physical IDs (Admin list)
+app.get("/api/admin/physical-ids", requireAdmin, async (req, res) => {
+  try {
+    let list = [];
+    if (db) {
+      const snap = await db.collection("physical_ids").orderBy("createdAt", "desc").get();
+      list = snap.docs.map((d) => d.data());
+    } else {
+      list = [...memoryPhysicalIds.values()].reverse();
+    }
+    res.json(list);
+  } catch (err) {
+    return res.status(500).json({ error: "Failed to load physical IDs." });
+  }
+});
+
 app.post("/api/admin/reset-database", requireAdmin, async (req, res) => {
   try {
     const confirmText = (req.body?.confirmText || "").trim();
-
-    // වැරදිලා ඔබන්න බැරි වෙන්න RESET කියලා Type කරන්න ඕන
     if (confirmText !== "RESET") {
-      return res
-        .status(400)
-        .json({ error: "Type RESET to confirm database reset." });
+      return res.status(400).json({ error: "Type RESET to confirm database reset." });
     }
-
     let deletedTickets = 0;
     let deletedPhysical = 0;
     let deletedResets = 0;
-
+    let deletedPhysicalIds = 0;
     if (db) {
       deletedTickets = await deleteCollectionInBatches("tickets");
       deletedPhysical = await deleteCollectionInBatches("physical_tickets");
       deletedResets = await deleteCollectionInBatches("password_resets");
+      deletedPhysicalIds = await deleteCollectionInBatches("physical_ids");
     } else {
       deletedTickets = memoryTickets.size;
       deletedPhysical = memoryPhysical.size;
       deletedResets = memoryResetCodes.size;
-
+      deletedPhysicalIds = memoryPhysicalIds.size;
       memoryTickets.clear();
       memoryPhysical.clear();
       memoryResetCodes.clear();
+      memoryPhysicalIds.clear();
     }
-
     return res.json({
-      message: `Database Reset Done! Deleted ${deletedTickets} tickets, ${deletedPhysical} physical, ${deletedResets} resets. Firestore free now ✅`,
-      deleted: {
-        tickets: deletedTickets,
-        physical: deletedPhysical,
-        resets: deletedResets,
-      },
+      message: `Database Reset Done! Deleted ${deletedTickets} tickets, ${deletedPhysical} physical, ${deletedResets} resets, ${deletedPhysicalIds} physical IDs.`,
+      deleted: { tickets: deletedTickets, physical: deletedPhysical, resets: deletedResets, physicalIds: deletedPhysicalIds },
     });
   } catch (err) {
     console.error("Reset DB error:", err);
@@ -599,9 +490,6 @@ app.post("/api/admin/reset-database", requireAdmin, async (req, res) => {
   }
 });
 
-// ============================================================
-// ADMIN STATS - Dashboard එකේ Count පෙන්නන්න (Reset එකට කලින් බලන්න)
-// ============================================================
 app.get("/api/admin/stats", requireAdmin, async (req, res) => {
   try {
     let tickets = 0;
@@ -609,215 +497,165 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
     let pending = 0;
     let approved = 0;
     let verified = 0;
-
+    let physicalIds = 0;
     if (db) {
       const ticketsSnap = await db.collection("tickets").get();
       tickets = ticketsSnap.size;
-
       ticketsSnap.docs.forEach((d) => {
         const data = d.data();
         if (data.status === "PENDING") pending += 1;
         if (data.status === "APPROVED") approved += 1;
         if (data.status === "VERIFIED" || data.used) verified += 1;
       });
-
       const physSnap = await db.collection("physical_tickets").get();
       physical = physSnap.size;
+      const physIdSnap = await db.collection("physical_ids").get();
+      physicalIds = physIdSnap.size;
     } else {
       tickets = memoryTickets.size;
       physical = memoryPhysical.size;
+      physicalIds = memoryPhysicalIds.size;
       [...memoryTickets.values()].forEach((t) => {
         if (t.status === "PENDING") pending += 1;
         if (t.status === "APPROVED") approved += 1;
         if (t.status === "VERIFIED" || t.used) verified += 1;
       });
     }
-
-    return res.json({
-      tickets,
-      physical,
-      pending,
-      approved,
-      verified,
-      total: tickets + physical,
-    });
+    return res.json({ tickets, physical, pending, approved, verified, physicalIds, total: tickets + physical });
   } catch (err) {
     console.error("Stats error:", err);
     return res.status(500).json({ error: "Failed to load stats." });
   }
 });
 
-// ============================================================
-// STUDENT TICKET REGISTER
-// ============================================================
 app.post("/api/tickets/register", async (req, res) => {
   try {
-    const {
-      studentName,
-      faculty,
-      studentId,
-      studentMail,
-      phoneNo,
-      personalMail,
-      slipUrl,
-      slipFileName,
-      slipMimeType,
-    } = req.body || {};
-
-    if (
-      !studentName?.trim() ||
-      !faculty?.trim() ||
-      !studentId?.trim() ||
-      !studentMail?.trim() ||
-      !phoneNo?.trim() ||
-      !personalMail?.trim()
-    ) {
+    const { studentName, faculty, studentId, studentMail, phoneNo, personalMail, slipUrl, slipFileName, slipMimeType } = req.body || {};
+    if (!studentName?.trim() || !faculty?.trim() || !studentId?.trim() || !studentMail?.trim() || !phoneNo?.trim() || !personalMail?.trim()) {
       return res.status(400).json({ error: "All student fields are required." });
     }
-
     const slipCheck = validateSlip(slipUrl, slipMimeType);
-    if (!slipCheck.ok) {
-      return res.status(400).json({ error: slipCheck.error });
-    }
-
+    if (!slipCheck.ok) return res.status(400).json({ error: slipCheck.error });
     const ticketNumber = `TKT-${uuidv4().slice(0, 8).toUpperCase()}`;
-
     const ticket = {
-      ticketNumber,
-      type: "student",
-      studentName: studentName.trim(),
-      faculty: faculty.trim(),
-      studentId: studentId.trim(),
-      studentMail: studentMail.trim().toLowerCase(),
-      phoneNo: phoneNo.trim(),
-      personalMail: personalMail.trim().toLowerCase(),
-      slipUrl,
-      slipFileName: slipFileName || "bank-slip",
-      slipMimeType: slipCheck.detectedMime,
-      status: "PENDING",
-      used: false,
-      createdAt: new Date().toISOString(),
+      ticketNumber, type: "student",
+      studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(),
+      studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(),
+      slipUrl, slipFileName: slipFileName || "bank-slip", slipMimeType: slipCheck.detectedMime,
+      status: "PENDING", used: false, createdAt: new Date().toISOString(),
     };
-
-    if (db) {
-      await db.collection("tickets").doc(ticketNumber).set(ticket);
-    } else {
-      memoryTickets.set(ticketNumber, ticket);
-    }
-
-    // PENDING නිසා QR හදන්නේ නෑ. Admin Approve කරාම විතරයි QR හදන්නේ.
+    if (db) await db.collection("tickets").doc(ticketNumber).set(ticket);
+    else memoryTickets.set(ticketNumber, ticket);
     const { slipUrl: _omittedSlip, ...safeTicket } = ticket;
-
-    return res.status(201).json({
-      ticket: safeTicket,
-      qrImage: null,
-      message: "Slip under review",
-    });
+    return res.status(201).json({ ticket: safeTicket, qrImage: null, message: "Slip under review" });
   } catch (err) {
     console.error("Register error:", err);
     return res.status(500).json({ error: "Failed to generate pass." });
   }
 });
 
-// Student: Ticket status check කරන තැන
+// ============================================================
+// NEW: STUDENT PHYSICAL REGISTER - ID එකෙන් කෙලින්ම QR
+// ============================================================
+app.post("/api/tickets/register-physical", async (req, res) => {
+  try {
+    const { physicalId, studentName, faculty, studentId, studentMail, phoneNo, personalMail } = req.body || {};
+    const cleanId = (physicalId || "").trim().toUpperCase();
+    if (!cleanId) return res.status(400).json({ error: "Physical ID is required." });
+    if (!studentName?.trim() || !faculty?.trim() || !studentId?.trim() || !studentMail?.trim() || !phoneNo?.trim() || !personalMail?.trim()) {
+      return res.status(400).json({ error: "All student fields are required." });
+    }
+    let physRecord = null;
+    if (db) {
+      const snap = await db.collection("physical_ids").doc(cleanId).get();
+      if (snap.exists) physRecord = snap.data();
+    } else {
+      physRecord = memoryPhysicalIds.get(cleanId) || null;
+    }
+    if (!physRecord) return res.status(400).json({ error: "Invalid Physical ID. Check with Admin." });
+    if (physRecord.used) return res.status(400).json({ error: "This Physical ID already used! One ID = One Ticket." });
+    if (physRecord.studentId.trim().toLowerCase() !== studentId.trim().toLowerCase()) {
+      return res.status(400).json({ error: "Student ID does not match this Physical ID. Check with Admin." });
+    }
+    // Mark Used
+    if (db) await db.collection("physical_ids").doc(cleanId).update({ used: true, status: "USED", usedAt: new Date().toISOString() });
+    else memoryPhysicalIds.set(cleanId, { ...physRecord, used: true, status: "USED" });
+
+    const ticketNumber = `TKT-${uuidv4().slice(0, 8).toUpperCase()}`;
+    const qrImage = await QRCode.toDataURL(ticketNumber, { width: 300, margin: 2 });
+    const ticket = {
+      ticketNumber, type: "physical",
+      studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(),
+      studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(),
+      physicalId: cleanId, slipUrl: "", slipFileName: "PHYSICAL-CASH", slipMimeType: "",
+      status: "APPROVED", used: false, qrImage, createdAt: new Date().toISOString(), approvedAt: new Date().toISOString(),
+    };
+    if (db) await db.collection("tickets").doc(ticketNumber).set(ticket);
+    else memoryTickets.set(ticketNumber, ticket);
+    return res.status(201).json({ ticket, qrImage, message: "Physical ticket verified. QR generated!" });
+  } catch (err) {
+    console.error("Physical register student error:", err);
+    return res.status(500).json({ error: "Failed to generate physical ticket." });
+  }
+});
+
 app.get("/api/tickets/:ticketNumber", async (req, res) => {
   const code = req.params.ticketNumber.trim().toUpperCase();
   let ticket = null;
-
   if (db) {
     const snap = await db.collection("tickets").doc(code).get();
     if (snap.exists) ticket = snap.data();
   } else {
     ticket = memoryTickets.get(code) || null;
   }
-
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
-
-  if (ticket.status === "PENDING") {
-    return res.json({ ticketNumber: ticket.ticketNumber, status: "PENDING" });
-  }
-
-  if (ticket.status === "REJECTED") {
-    return res.json({
-      ticketNumber: ticket.ticketNumber,
-      status: "REJECTED",
-      rejectReason: ticket.rejectReason,
-    });
-  }
-
+  if (ticket.status === "PENDING") return res.json({ ticketNumber: ticket.ticketNumber, status: "PENDING" });
+  if (ticket.status === "REJECTED") return res.json({ ticketNumber: ticket.ticketNumber, status: "REJECTED", rejectReason: ticket.rejectReason });
   return res.json(ticket);
 });
 
-// Admin: Pending slips ටික ගන්න
 app.get("/api/admin/pending", requireAdmin, async (req, res) => {
   let list = [];
-
   if (db) {
-    const snap = await db
-      .collection("tickets")
-      .where("status", "==", "PENDING")
-      .get();
+    const snap = await db.collection("tickets").where("status", "==", "PENDING").get();
     list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } else {
     list = [...memoryTickets.values()].filter((t) => t.status === "PENDING");
   }
-
   res.json(list);
 });
 
-// Admin: Approve
 app.post("/api/admin/approve", requireAdmin, async (req, res) => {
   const code = (req.body?.ticketNumber || "").trim().toUpperCase();
-
   if (!code) return res.status(400).json({ error: "Ticket number required" });
-
   const qrImage = await QRCode.toDataURL(code, { width: 300, margin: 2 });
-
   if (db) {
-    await db.collection("tickets").doc(code).update({
-      status: "APPROVED",
-      qrImage,
-      approvedAt: new Date().toISOString(),
-    });
+    await db.collection("tickets").doc(code).update({ status: "APPROVED", qrImage, approvedAt: new Date().toISOString() });
   } else {
     const t = memoryTickets.get(code);
     if (t) memoryTickets.set(code, { ...t, status: "APPROVED", qrImage });
   }
-
   res.json({ success: true, qrImage });
 });
 
-// Admin: Reject
 app.post("/api/admin/reject", requireAdmin, async (req, res) => {
   const code = (req.body?.ticketNumber || "").trim().toUpperCase();
   const reason = req.body?.reason || "Invalid slip";
-
   if (db) {
-    await db
-      .collection("tickets")
-      .doc(code)
-      .update({ status: "REJECTED", rejectReason: reason });
+    await db.collection("tickets").doc(code).update({ status: "REJECTED", rejectReason: reason });
   } else {
     const t = memoryTickets.get(code);
     if (t) memoryTickets.set(code, { ...t, status: "REJECTED", rejectReason: reason });
   }
-
   res.json({ success: true });
 });
 
 app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
   try {
     const code = (req.body?.ticketCode || "").trim().toUpperCase();
-
-    if (!code) {
-      return res
-        .status(400)
-        .json({ status: "INVALID", error: "Ticket code is required." });
-    }
-
+    if (!code) return res.status(400).json({ status: "INVALID", error: "Ticket code is required." });
     let ticket = null;
     let docRef = null;
-
     if (db) {
       docRef = db.collection("tickets").doc(code);
       const snap = await docRef.get();
@@ -825,98 +663,38 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
     } else {
       ticket = memoryTickets.get(code) || null;
     }
-
     if (!ticket) {
-      const phys = db
-        ? (await db.collection("physical_tickets").doc(code).get()).data()
-        : memoryPhysical.get(code);
-
+      const phys = db ? (await db.collection("physical_tickets").doc(code).get()).data() : memoryPhysical.get(code);
       if (!phys) {
-        return res.status(404).json({
-          status: "NOT_FOUND",
-          message: "Ticket code does not exist in system records.",
-        });
+        return res.status(404).json({ status: "NOT_FOUND", message: "Ticket code does not exist in system records." });
       }
-
       if (phys.used) {
         return res.status(409).json({
-          status: "ALREADY_USED",
-          message: "This physical ticket QR has already been scanned.",
-          ticket: {
-            ticketNumber: phys.ticketNumber,
-            studentName: "Physical Pass Holder",
-            studentId: "PHYSICAL",
-            faculty: "C²SH Gate Pass",
-            type: "physical",
-          },
+          status: "ALREADY_USED", message: "This physical ticket QR has already been scanned.",
+          ticket: { ticketNumber: phys.ticketNumber, studentName: "Physical Pass Holder", studentId: "PHYSICAL", faculty: "C²SH Gate Pass", type: "physical" },
         });
       }
-
-      const updatedPhys = {
-        ...phys,
-        used: true,
-        usedAt: new Date().toISOString(),
-      };
-
-      if (db) {
-        await db.collection("physical_tickets").doc(code).set(updatedPhys);
-      } else {
-        memoryPhysical.set(code, updatedPhys);
-      }
-
+      const updatedPhys = { ...phys, used: true, usedAt: new Date().toISOString() };
+      if (db) await db.collection("physical_tickets").doc(code).set(updatedPhys);
+      else memoryPhysical.set(code, updatedPhys);
       return res.json({
-        status: "VERIFIED",
-        message: "Physical QR pass verified and locked for entry.",
-        ticket: {
-          ticketNumber: phys.ticketNumber,
-          studentName: "Physical Pass Holder",
-          studentId: "PHYSICAL",
-          faculty: "C²SH Gate Pass",
-          type: "physical",
-        },
+        status: "VERIFIED", message: "Physical QR pass verified and locked for entry.",
+        ticket: { ticketNumber: phys.ticketNumber, studentName: "Physical Pass Holder", studentId: "PHYSICAL", faculty: "C²SH Gate Pass", type: "physical" },
       });
     }
-
     if (ticket.status === "PENDING") {
-      return res.status(403).json({
-        status: "PENDING",
-        message: "This ticket is not approved yet. Admin verification pending.",
-      });
+      return res.status(403).json({ status: "PENDING", message: "This ticket is not approved yet. Admin verification pending." });
     }
-
     if (ticket.status === "REJECTED") {
-      return res.status(403).json({
-        status: "REJECTED",
-        message: "This ticket was rejected. Invalid slip.",
-      });
+      return res.status(403).json({ status: "REJECTED", message: "This ticket was rejected. Invalid slip." });
     }
-
     if (ticket.used) {
-      return res.status(409).json({
-        status: "ALREADY_USED",
-        message: "This ticket QR has already been used.",
-        ticket,
-      });
+      return res.status(409).json({ status: "ALREADY_USED", message: "This ticket QR has already been used.", ticket });
     }
-
-    const updatedTicket = {
-      ...ticket,
-      used: true,
-      status: "VERIFIED",
-      verifiedAt: new Date().toISOString(),
-    };
-
-    if (db && docRef) {
-      await docRef.set(updatedTicket);
-    } else {
-      memoryTickets.set(code, updatedTicket);
-    }
-
-    return res.json({
-      status: "VERIFIED",
-      message: "Ticket verified and locked successfully.",
-      ticket: updatedTicket,
-    });
+    const updatedTicket = { ...ticket, used: true, status: "VERIFIED", verifiedAt: new Date().toISOString() };
+    if (db && docRef) await docRef.set(updatedTicket);
+    else memoryTickets.set(code, updatedTicket);
+    return res.json({ status: "VERIFIED", message: "Ticket verified and locked successfully.", ticket: updatedTicket });
   } catch (err) {
     console.error("Scan error:", err);
     return res.status(500).json({ status: "ERROR", error: "Failed to verify ticket." });
@@ -926,54 +704,26 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
 app.post("/api/tickets/physical-bulk", requireAdmin, async (req, res) => {
   try {
     const count = Number(req.body?.count);
-
     if (!Number.isInteger(count) || count < 1 || count > 1000) {
-      return res
-        .status(400)
-        .json({ error: "Count must be between 1 and 1000." });
+      return res.status(400).json({ error: "Count must be between 1 and 1000." });
     }
-
     res.setHeader("Content-Type", "application/zip");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="c2sh-physical-qr-${count}.zip"`
-    );
-
+    res.setHeader("Content-Disposition", `attachment; filename="c2sh-physical-qr-${count}.zip"`);
     const archive = archiver("zip", { zlib: { level: 9 } });
-    archive.on("error", (err) => {
-      throw err;
-    });
+    archive.on("error", (err) => { throw err; });
     archive.pipe(res);
-
     for (let i = 1; i <= count; i++) {
       const code = `PHYS-${uuidv4().slice(0, 8).toUpperCase()}`;
-
-      const record = {
-        ticketNumber: code,
-        type: "physical",
-        used: false,
-        createdAt: new Date().toISOString(),
-      };
-
-      if (db) {
-        await db.collection("physical_tickets").doc(code).set(record);
-      } else {
-        memoryPhysical.set(code, record);
-      }
-
+      const record = { ticketNumber: code, type: "physical", used: false, createdAt: new Date().toISOString() };
+      if (db) await db.collection("physical_tickets").doc(code).set(record);
+      else memoryPhysical.set(code, record);
       const pngBuffer = await QRCode.toBuffer(code, { width: 300, margin: 2 });
-
-      archive.append(pngBuffer, {
-        name: `${String(i).padStart(3, "0")}-${code}.png`,
-      });
+      archive.append(pngBuffer, { name: `${String(i).padStart(3, "0")}-${code}.png` });
     }
-
     await archive.finalize();
   } catch (err) {
     console.error("Physical bulk error:", err);
-    if (!res.headersSent) {
-      return res.status(500).json({ error: "Failed to generate ZIP archive." });
-    }
+    if (!res.headersSent) return res.status(500).json({ error: "Failed to generate ZIP archive." });
   }
 });
 
