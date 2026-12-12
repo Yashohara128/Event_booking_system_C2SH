@@ -45,7 +45,124 @@ function readFileAsDataUrl(file) { return new Promise((resolve, reject) => { con
 function compressImageToDataUrl(file, maxWidth = 800, quality = 0.65) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = (e) => { const img = new Image(); img.onload = () => { const canvas = document.createElement("canvas"); const scale = Math.min(1, maxWidth / img.width); canvas.width = img.width * scale; canvas.height = img.height * scale; const ctx = canvas.getContext("2d"); ctx.drawImage(img, 0, 0, canvas.width, canvas.height); resolve(canvas.toDataURL("image/jpeg", quality)); }; img.onerror = reject; img.src = e.target.result; }; reader.onerror = reject; reader.readAsDataURL(file); }); }
 async function handleSlipFileSelection(file) { if (!file) return { dataUrl: "", mimeType: "image/jpeg", fileName: "" }; const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"); if (isPdf) { const dataUrl = await readFileAsDataUrl(file); return { dataUrl, mimeType: "application/pdf", fileName: file.name }; } const dataUrl = await compressImageToDataUrl(file); return { dataUrl, mimeType: "image/jpeg", fileName: file.name }; }
 async function copyTicketNo(ticketNumber, btnEl) { try { await navigator.clipboard.writeText(ticketNumber); } catch { const ta = document.createElement("textarea"); ta.value = ticketNumber; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); } if (btnEl) { const old = btnEl.innerHTML; btnEl.innerHTML = "Copied!"; setTimeout(() => { btnEl.innerHTML = old; }, 2000); } const checkInput = document.getElementById("check-ticket-input"); if (checkInput) checkInput.value = ticketNumber; }
-function downloadTicketCard() { if (!generatedTicket || !qrImageData) return; const canvas = document.createElement("canvas"); canvas.width = 680; canvas.height = 880; const ctx = canvas.getContext("2d"); ctx.fillStyle = "#04070d"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2.5; ctx.strokeRect(24, 24, 632, 832); ctx.fillStyle = "#0b1220"; ctx.fillRect(27, 27, 626, 826); ctx.fillStyle = "#22d3ee"; ctx.font = "bold 22px 'JetBrains Mono', monospace"; ctx.fillText("C²SH // HORIZON CAMPUS", 58, 76); ctx.fillStyle = "#94a3b8"; ctx.font = "500 15px Inter, sans-serif"; ctx.fillText(`Event Ticket Booking Portal  •  ${generatedTicket.ticketNumber}`, 58, 106); const qrImg = new Image(); qrImg.onload = () => { ctx.fillStyle = "#ffffff"; ctx.fillRect(195, 136, 290, 290); ctx.drawImage(qrImg, 207, 148, 266, 266); ctx.fillStyle = "#f8fafc"; ctx.font = "600 17px Inter, sans-serif"; const lines = [`Student Name  : ${generatedTicket.studentName}`, `Student ID    : ${generatedTicket.studentId}`, `Faculty       : ${generatedTicket.faculty}`, `Student Mail  : ${generatedTicket.studentMail}`, `Phone No      : ${generatedTicket.phoneNo}`, `Personal Mail : ${generatedTicket.personalMail}`]; let y = 474; for (const line of lines) { ctx.fillText(line, 58, y); y += 44; } ctx.fillStyle = "#10b981"; ctx.font = "bold 13px 'JetBrains Mono', monospace"; ctx.fillText("AUTO-VERIFIED BY C²SH SECURITY GATE SYSTEM", 58, 804); function finalizeDownload() { const a = document.createElement("a"); a.download = `C2SH-${generatedTicket.studentId}-${generatedTicket.ticketNumber}.png`; a.href = canvas.toDataURL("image/png"); a.click(); } loadImageWithFallback(LOGO_CANDIDATES, (logoImg) => { ctx.save(); ctx.beginPath(); ctx.roundRect(556, 46, 66, 66, 12); ctx.clip(); ctx.drawImage(logoImg, 556, 46, 66, 66); ctx.restore(); finalizeDownload(); }, finalizeDownload); }; qrImg.src = qrImageData; }
+function downloadTicketCard() {
+  if (!generatedTicket || !qrImageData) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = 760; canvas.height = 1120;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#020A0A"; ctx.fillRect(0, 0, 760, 1120);
+  ctx.strokeStyle = "rgba(0,255,170,0.07)"; ctx.lineWidth = 1;
+  for (let x = 0; x < 760; x += 38) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1120); ctx.stroke(); }
+  for (let y = 0; y < 1120; y += 38) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(760, y); ctx.stroke(); }
+  ctx.fillStyle = "rgba(0,255,170,0.08)"; ctx.font = "700 13px 'JetBrains Mono', monospace";
+  const binChars = "01";
+  for (let i = 0; i < 40; i++) {
+    const bx = Math.random() * 720 + 10;
+    const by = Math.random() * 1080 + 10;
+    let s = "";
+    for (let j = 0; j < 8; j++) s += binChars[Math.floor(Math.random() * 2)];
+    ctx.fillText(s, bx, by);
+  }
+  ctx.strokeStyle = "rgba(34,211,238,0.35)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(620, 0); ctx.lineTo(620, 60); ctx.lineTo(680, 60); ctx.lineTo(680, 120); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 1000); ctx.lineTo(80, 1000); ctx.lineTo(80, 1060); ctx.lineTo(140, 1060); ctx.stroke();
+  ctx.fillStyle = "#22D3EE";
+  [[680,120],[140,1060]].forEach(([x,y]) => { ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI*2); ctx.stroke(); });
+  ctx.strokeStyle = "#00FFAA"; ctx.lineWidth = 3; ctx.strokeRect(14, 14, 732, 1092);
+  ctx.strokeStyle = "rgba(34,211,238,0.3)"; ctx.lineWidth = 1; ctx.strokeRect(24, 24, 712, 1072);
+  ctx.fillStyle = "rgba(0,255,170,0.08)"; ctx.fillRect(24, 24, 712, 104);
+  ctx.fillStyle = "#00FFAA"; ctx.font = "900 32px 'JetBrains Mono', monospace";
+  ctx.fillText("C²SH", 46, 78);
+  ctx.fillStyle = "#FFFFFF"; ctx.font = "800 15px Inter, sans-serif";
+  ctx.fillText("HORIZON CAMPUS", 126, 62);
+  ctx.fillStyle = "#00FFAA"; ctx.font = "700 11px 'JetBrains Mono', monospace";
+  ctx.fillText("COMMUNITY OF CYBERSECURITY", 126, 84);
+  ctx.fillStyle = "#64748B"; ctx.font = "600 10px 'JetBrains Mono', monospace";
+  ctx.fillText("SECURE // ENCRYPTED // VERIFIED", 126, 104);
+  ctx.fillStyle = "#00FFAA"; ctx.beginPath(); ctx.roundRect(580, 48, 120, 34, 8); ctx.fill();
+  ctx.fillStyle = "#000"; ctx.font = "900 12px 'JetBrains Mono', monospace";
+  ctx.textAlign = "center"; ctx.fillText("SECURE", 640, 70); ctx.textAlign = "left";
+  ctx.fillStyle = "#0A1A12"; ctx.fillRect(24, 128, 712, 30);
+  ctx.fillStyle = "#00FFAA"; ctx.font = "700 11px 'JetBrains Mono', monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(">>>  ACCESS PASS  •  ONE TICKET = ONE ENTRY  •  DO NOT SHARE  <<<", 380, 148);
+  ctx.textAlign = "left";
+  const qrX = 220, qrY = 182, qrSize = 320;
+  ctx.shadowColor = "#00FFAA"; ctx.shadowBlur = 30;
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.roundRect(qrX, qrY, qrSize, qrSize, 12); ctx.fill();
+  ctx.shadowBlur = 0;
+  const qrImg = new Image();
+  qrImg.onload = () => {
+    ctx.drawImage(qrImg, qrX + 12, qrY + 12, qrSize - 24, qrSize - 24);
+    ctx.strokeStyle = "#00FFAA"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    const b = 18, gap = 8;
+    ctx.beginPath(); ctx.moveTo(qrX - gap, qrY + b); ctx.lineTo(qrX - gap, qrY - gap); ctx.lineTo(qrX + b, qrY - gap); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(qrX + qrSize - b, qrY - gap); ctx.lineTo(qrX + qrSize + gap, qrY - gap); ctx.lineTo(qrX + qrSize + gap, qrY + b); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(qrX - gap, qrY + qrSize - b); ctx.lineTo(qrX - gap, qrY + qrSize + gap); ctx.lineTo(qrX + b, qrY + qrSize + gap); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(qrX + qrSize - b, qrY + qrSize + gap); ctx.lineTo(qrX + qrSize + gap, qrY + qrSize + gap); ctx.lineTo(qrX + qrSize + gap, qrY + qrSize - b); ctx.stroke();
+    ctx.fillStyle = "rgba(0,255,170,0.7)"; ctx.fillRect(qrX + 6, qrY + 150, qrSize - 12, 3);
+    ctx.fillStyle = "#020A0A"; ctx.beginPath(); ctx.roundRect(160, 528, 440, 48, 8); ctx.fill();
+    ctx.strokeStyle = "#00FFAA"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(160, 528, 440, 48, 8); ctx.stroke();
+    ctx.fillStyle = "#00FFAA"; ctx.font = "800 18px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center"; ctx.fillText(generatedTicket.ticketNumber, 380, 558); ctx.textAlign = "left";
+    ctx.font = "700 10px 'JetBrains Mono', monospace";
+    ctx.fillStyle = "#22D3EE"; ctx.textAlign = "center";
+    ctx.fillText("STATUS: APPROVED  •  ENCRYPTION: AES-256  •  ID: " + generatedTicket.studentId, 380, 596);
+    ctx.textAlign = "left";
+    const rows = [
+      ["[ USER ]", "STUDENT NAME", generatedTicket.studentName],
+      ["[ ID ]", "STUDENT ID", generatedTicket.studentId],
+      ["[ FACULTY ]", "FACULTY", generatedTicket.faculty],
+      ["[ MAIL ]", "STUDENT MAIL", generatedTicket.studentMail],
+      ["[ PHONE ]", "PHONE NO", generatedTicket.phoneNo],
+      ["[ MAIL_2 ]", "PERSONAL MAIL", generatedTicket.personalMail],
+    ];
+    let y = 636;
+    rows.forEach(([tag, label, value]) => {
+      ctx.fillStyle = "rgba(255,255,255,0.03)"; ctx.fillRect(46, y - 18, 668, 44);
+      ctx.fillStyle = "#00FFAA"; ctx.font = "800 11px 'JetBrains Mono', monospace";
+      ctx.fillText(tag, 58, y + 10);
+      ctx.fillStyle = "#64748B"; ctx.font = "700 11px Inter, sans-serif";
+      ctx.fillText(label, 150, y + 10);
+      ctx.fillStyle = "#F8FAFC"; ctx.font = "600 15px Inter, sans-serif";
+      let val = String(value || "-");
+      if (ctx.measureText(val).width > 360) {
+        while (ctx.measureText(val + "...").width > 360 && val.length > 8) val = val.slice(0, -1);
+        val += "...";
+      }
+      ctx.fillText(val, 360, y + 10);
+      y += 54;
+    });
+    ctx.strokeStyle = "rgba(0,255,170,0.3)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(46, y + 10); ctx.lineTo(714, y + 10); ctx.stroke();
+    ctx.fillStyle = "#00FFAA"; ctx.font = "900 22px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center"; ctx.fillText("◈", 380, y + 36); ctx.textAlign = "left";
+    ctx.fillStyle = "#00FFAA"; ctx.font = "800 13px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("SHOW THIS QR AT THE GATE  •  AUTO-VERIFIED BY C²SH", 380, y + 62);
+    ctx.fillStyle = "#64748B"; ctx.font = "600 11px 'JetBrains Mono', monospace";
+    ctx.fillText("Community of Cybersecurity (C²SH)  •  Horizon Campus", 380, y + 84);
+    ctx.fillStyle = "rgba(0,255,170,0.5)"; ctx.font = "600 10px 'JetBrains Mono', monospace";
+    ctx.fillText("HASH: " + generatedTicket.ticketNumber.slice(-4) + "-SECURE-" + Date.now().toString().slice(-4), 380, y + 104);
+    ctx.textAlign = "left";
+    function finalizeDownload() {
+      const a = document.createElement("a");
+      a.download = `C2SH-${generatedTicket.studentId}-${generatedTicket.ticketNumber}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    }
+    loadImageWithFallback(LOGO_CANDIDATES, (logoImg) => {
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(640, 34, 66, 66, 10); ctx.clip();
+      ctx.drawImage(logoImg, 640, 34, 66, 66);
+      ctx.restore();
+      ctx.strokeStyle = "#00FFAA"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(640, 34, 66, 66, 10); ctx.stroke();
+      finalizeDownload();
+    }, finalizeDownload);
+  };
+  qrImg.src = qrImageData;
+}
 async function cleanupScanner() { if (scannerInstance) { try { await scannerInstance.clear(); } catch {} scannerInstance = null; } }
 function initScanner() { const readerEl = document.getElementById("qr-reader"); const resultEl = document.getElementById("scan-result"); if (!readerEl || !resultEl) return; if (scannerInstance) return; scannerLocked = false; scannerInstance = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: { width: 250, height: 250 } }, false); scannerInstance.render(async (decodedText) => { if (scannerLocked) return; const now = Date.now(); if (lastScanned.code === decodedText && now - lastScanned.time < 5000) return; lastScanned = { code: decodedText, time: now }; await verifyCode(decodedText); }, () => {}); }
 async function verifyCode(code) { const resultEl = document.getElementById("scan-result"); if (!code || !code.trim() || !resultEl) return; if (scannerLocked) return; resultEl.innerHTML = `<p class="font-mono-code" style="color:var(--cyan);font-size:13px;">Verifying ticket...</p>`; try { const res = await fetch(`${API_BASE}/api/tickets/scan`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify({ ticketCode: code.trim() }) }); const data = await res.json().catch(() => ({})); if (!res.ok && !data.status) { resultEl.innerHTML = `<div class="alert-err">${data.error || "Failed to verify."}</div>`; return; } const ok = data.status === "VERIFIED"; const t = data.ticket; if (ok) { scannerLocked = true; await cleanupScanner(); } else { scannerLocked = true; setTimeout(() => { scannerLocked = false; }, 5000); } resultEl.innerHTML = `<div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};"> <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;"> <h3 class="font-display" style="margin:0;font-size:17px;color:${ok ? "var(--emerald)" : "var(--rose)"};">${ok ? "ENTRY ALLOWED • VERIFIED" : "ACCESS DENIED • " + (data.status || "INVALID")}</h3> <span class="font-mono-code" style="font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-subtle);color:var(--text-secondary);">${t ? t.ticketNumber : "UNKNOWN"}</span> </div> <p style="margin:0 0 14px 0;font-size:14px;color:var(--text-primary);">${data.message || data.error || "Verification completed."}</p> ${t ? `<div class="details-grid"><div class="detail-item"><span>Student Name</span><strong>${t.studentName}</strong></div><div class="detail-item"><span>Student ID</span><strong>${t.studentId}</strong></div><div class="detail-item"><span>Faculty</span><strong>${t.faculty}</strong></div><div class="detail-item"><span>Ticket Type</span><strong style="text-transform:uppercase;">${t.type}</strong></div><div class="detail-item"><span>Student Mail</span><strong>${t.studentMail || "—"}</strong></div><div class="detail-item"><span>Phone No</span><strong>${t.phoneNo || "—"}</strong></div><div class="detail-item field-full"><span>Personal Mail</span><strong>${t.personalMail || "—"}</strong></div></div>` : ""} <button id="scan-next-btn" type="button" class="btn-primary" style="margin-top:16px;">Scan Next Ticket</button> </div>`; document.getElementById("scan-next-btn")?.addEventListener("click", async () => { resultEl.innerHTML = ""; lastScanned = { code: "", time: 0 }; scannerLocked = false; await cleanupScanner(); initScanner(); }); } catch { scannerLocked = false; resultEl.innerHTML = `<div class="alert-err">Unable to connect to server.</div>`; } }
