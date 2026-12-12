@@ -20,26 +20,20 @@ let db = null;
 function normalizePrivateKey(raw) {
   if (!raw) return raw;
   let k = String(raw).trim();
-  // Remove surrounding quotes if Vercel added them
   if ((k.startsWith('"') && k.endsWith('"')) || (k.startsWith("'") && k.endsWith("'"))) {
     k = k.slice(1, -1);
   }
-  // Convert literal \n to real newlines
   k = k.replace(/\\n/g, "\n");
-  // If key has no newlines but has spaces, keep as-is - firebase will still try
   return k;
 }
 try {
   if (!admin.apps.length) {
     if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
       let rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim();
-      // Fix common copy-paste issue: real newlines inside private_key
-      // Try direct parse first, then try fixing
       let sa = null;
       try {
         sa = JSON.parse(rawJson);
       } catch (e) {
-        // Try to fix private_key newlines: replace real newlines inside private_key value with \n
         const fixed = rawJson.replace(/"private_key"\s*:\s*"([^"]*)"/s, (m, p1) => {
           return '"private_key": "' + p1.replace(/\n/g, "\\n").replace(/\r/g, "") + '"';
         });
@@ -133,8 +127,10 @@ async function saveAdmin(adminRecord) {
   if (db) await db.collection("admins").doc(normalized).set(adminRecord);
   else memoryAdmins.set(normalized, adminRecord);
 }
+function getAdminDisplay(req) {
+  return { email: req.admin?.email || "", name: req.admin?.name || req.admin?.email || "" };
+}
 
-// ---------- FIXED validateSlip - NO SYNTAX ERROR ----------
 function validateSlip(slipUrl, slipMimeType) {
   if (!slipUrl || typeof slipUrl !== "string") return { ok: false, error: "Bank transfer slip is required." };
   const lowerUrl = slipUrl.toLowerCase();
@@ -326,7 +322,8 @@ app.post("/api/admin/physical-register", requireAdmin, async (req, res) => {
     const { studentName, faculty, studentId, studentMail, phoneNo, personalMail } = req.body || {};
     if (!studentName?.trim() || !faculty?.trim() || !studentId?.trim() || !studentMail?.trim() || !phoneNo?.trim() || !personalMail?.trim()) return res.status(400).json({ error: "All student fields are required." });
     const physicalId = `PHYS-${uuidv4().slice(0, 6).toUpperCase()}`;
-    const record = { physicalId, studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(), studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(), status: "ISSUED", used: false, createdBy: req.admin.email, createdAt: new Date().toISOString() };
+    const adm = getAdminDisplay(req);
+    const record = { physicalId, studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(), studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(), status: "ISSUED", used: false, createdBy: adm.email, createdByName: adm.name, createdAt: new Date().toISOString() };
     if (db) await db.collection("physical_ids").doc(physicalId).set(record);
     else memoryPhysicalIds.set(physicalId, record);
     return res.status(201).json({ physicalId, message: "Physical ID generated. Give this to student." });
@@ -377,6 +374,24 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
   } catch (err) { return res.status(500).json({ error: "Failed to load stats." }); }
 });
 
+// ---------- SALES HISTORY - NEW ----------
+app.get("/api/admin/history", requireAdmin, async (req, res) => {
+  try {
+    let tickets = [];
+    if (db) {
+      const snap = await db.collection("tickets").get();
+      tickets = snap.docs.map(d => d.data());
+      const physSnap = await db.collection("physical_tickets").get();
+      const physList = physSnap.docs.map(d => ({ ...d.data(), type: "physical-bulk", studentName: "Physical Bulk QR", studentId: "PHYSICAL", faculty: "C2SH Gate Pass", studentMail: "-", phoneNo: "-", personalMail: "-", status: d.data().used ? "VERIFIED" : "ISSUED" }));
+      tickets = [...tickets, ...physList];
+    } else {
+      tickets = [...memoryTickets.values(), ...[...memoryPhysical.values()].map(p => ({ ...p, type: "physical-bulk", studentName: "Physical Bulk QR", studentId: "PHYSICAL", faculty: "C2SH Gate Pass", status: p.used ? "VERIFIED" : "ISSUED" }))];
+    }
+    tickets.sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    res.json(tickets);
+  } catch (e) { console.error(e); res.status(500).json({ error: "Failed to load history." }); }
+});
+
 app.post("/api/tickets/register", async (req, res) => {
   try {
     const { studentName, faculty, studentId, studentMail, phoneNo, personalMail, slipUrl, slipFileName, slipMimeType } = req.body || {};
@@ -384,7 +399,7 @@ app.post("/api/tickets/register", async (req, res) => {
     const slipCheck = validateSlip(slipUrl, slipMimeType);
     if (!slipCheck.ok) return res.status(400).json({ error: slipCheck.error });
     const ticketNumber = `TKT-${uuidv4().slice(0, 8).toUpperCase()}`;
-    const ticket = { ticketNumber, type: "student", studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(), studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(), slipUrl, slipFileName: slipFileName || "bank-slip", slipMimeType: slipCheck.detectedMime, status: "PENDING", used: false, createdAt: new Date().toISOString() };
+    const ticket = { ticketNumber, type: "student", studentName: studentName.trim(), faculty: faculty.trim(), studentId: studentId.trim(), studentMail: studentMail.trim().toLowerCase(), phoneNo: phoneNo.trim(), personalMail: personalMail.trim().toLowerCase(), slipUrl, slipFileName: slipFileName || "bank-slip", slipMimeType: slipCheck.detectedMime, status: "PENDING", used: false, createdBy: "Student (Online)", createdByName: "Student (Online)", createdAt: new Date().toISOString() };
     if (db) await db.collection("tickets").doc(ticketNumber).set(ticket);
     else memoryTickets.set(ticketNumber, ticket);
     const { slipUrl: _omittedSlip, ...safeTicket } = ticket;
@@ -405,7 +420,7 @@ app.post("/api/tickets/register-physical", async (req, res) => {
     else memoryPhysicalIds.set(cleanId, { ...physRecord, used: true, status: "USED" });
     const ticketNumber = `TKT-${uuidv4().slice(0, 8).toUpperCase()}`;
     const qrImage = await QRCode.toDataURL(ticketNumber, { width: 300, margin: 2 });
-    const ticket = { ticketNumber, type: "physical", studentName: physRecord.studentName, faculty: physRecord.faculty, studentId: physRecord.studentId, studentMail: physRecord.studentMail, phoneNo: physRecord.phoneNo, personalMail: physRecord.personalMail, physicalId: cleanId, slipUrl: "", slipFileName: "PHYSICAL-CASH", slipMimeType: "", status: "APPROVED", used: false, qrImage, createdAt: new Date().toISOString(), approvedAt: new Date().toISOString() };
+    const ticket = { ticketNumber, type: "physical", studentName: physRecord.studentName, faculty: physRecord.faculty, studentId: physRecord.studentId, studentMail: physRecord.studentMail, phoneNo: physRecord.phoneNo, personalMail: physRecord.personalMail, physicalId: cleanId, slipUrl: "", slipFileName: "PHYSICAL-CASH", slipMimeType: "", status: "APPROVED", used: false, qrImage, createdAt: new Date().toISOString(), approvedAt: new Date().toISOString(), createdBy: physRecord.createdBy || "", createdByName: physRecord.createdByName || physRecord.createdBy || "Physical Admin", approvedBy: physRecord.createdBy || "", approvedByName: physRecord.createdByName || physRecord.createdBy || "Physical Admin" };
     if (db) await db.collection("tickets").doc(ticketNumber).set(ticket);
     else memoryTickets.set(ticketNumber, ticket);
     return res.status(201).json({ ticket, qrImage, message: "Physical ticket verified. QR generated." });
@@ -434,16 +449,18 @@ app.post("/api/admin/approve", requireAdmin, async (req, res) => {
   const code = (req.body?.ticketNumber || "").trim().toUpperCase();
   if (!code) return res.status(400).json({ error: "Ticket number required" });
   const qrImage = await QRCode.toDataURL(code, { width: 300, margin: 2 });
-  if (db) await db.collection("tickets").doc(code).update({ status: "APPROVED", qrImage, approvedAt: new Date().toISOString() });
-  else { const t = memoryTickets.get(code); if (t) memoryTickets.set(code, { ...t, status: "APPROVED", qrImage }); }
+  const adm = getAdminDisplay(req);
+  if (db) await db.collection("tickets").doc(code).update({ status: "APPROVED", qrImage, approvedAt: new Date().toISOString(), approvedBy: adm.email, approvedByName: adm.name });
+  else { const t = memoryTickets.get(code); if (t) memoryTickets.set(code, { ...t, status: "APPROVED", qrImage, approvedAt: new Date().toISOString(), approvedBy: adm.email, approvedByName: adm.name }); }
   res.json({ success: true, qrImage });
 });
 
 app.post("/api/admin/reject", requireAdmin, async (req, res) => {
   const code = (req.body?.ticketNumber || "").trim().toUpperCase();
   const reason = req.body?.reason || "Invalid slip";
-  if (db) await db.collection("tickets").doc(code).update({ status: "REJECTED", rejectReason: reason });
-  else { const t = memoryTickets.get(code); if (t) memoryTickets.set(code, { ...t, status: "REJECTED", rejectReason: reason }); }
+  const adm = getAdminDisplay(req);
+  if (db) await db.collection("tickets").doc(code).update({ status: "REJECTED", rejectReason: reason, rejectedBy: adm.email, rejectedByName: adm.name, rejectedAt: new Date().toISOString() });
+  else { const t = memoryTickets.get(code); if (t) memoryTickets.set(code, { ...t, status: "REJECTED", rejectReason: reason, rejectedBy: adm.email, rejectedByName: adm.name }); }
   res.json({ success: true });
 });
 
@@ -451,14 +468,16 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
   try {
     const code = (req.body?.ticketCode || "").trim().toUpperCase();
     if (!code) return res.status(400).json({ status: "INVALID", error: "Ticket code is required." });
+    const adm = getAdminDisplay(req);
     let ticket = null; let docRef = null;
     if (db) { docRef = db.collection("tickets").doc(code); const snap = await docRef.get(); if (snap.exists) ticket = snap.data(); }
     else ticket = memoryTickets.get(code) || null;
     if (!ticket) {
-      const phys = db ? (await db.collection("physical_tickets").doc(code).get()).data() : memoryPhysical.get(code);
+      const physDoc = db ? await db.collection("physical_tickets").doc(code).get() : null;
+      const phys = db ? (physDoc?.exists ? physDoc.data() : null) : memoryPhysical.get(code);
       if (!phys) return res.status(404).json({ status: "NOT_FOUND", message: "Ticket code does not exist in system records." });
       if (phys.used) return res.status(409).json({ status: "ALREADY_USED", message: "This physical ticket QR has already been scanned.", ticket: { ticketNumber: phys.ticketNumber, studentName: "Physical Pass Holder", studentId: "PHYSICAL", faculty: "C2SH Gate Pass", type: "physical" } });
-      const updatedPhys = { ...phys, used: true, usedAt: new Date().toISOString() };
+      const updatedPhys = { ...phys, used: true, usedAt: new Date().toISOString(), verifiedBy: adm.email, verifiedByName: adm.name, status: "VERIFIED" };
       if (db) await db.collection("physical_tickets").doc(code).set(updatedPhys);
       else memoryPhysical.set(code, updatedPhys);
       return res.json({ status: "VERIFIED", message: "Physical QR pass verified and locked for entry.", ticket: { ticketNumber: phys.ticketNumber, studentName: "Physical Pass Holder", studentId: "PHYSICAL", faculty: "C2SH Gate Pass", type: "physical" } });
@@ -466,7 +485,7 @@ app.post("/api/tickets/scan", requireAdmin, async (req, res) => {
     if (ticket.status === "PENDING") return res.status(403).json({ status: "PENDING", message: "This ticket is not approved yet. Admin verification pending." });
     if (ticket.status === "REJECTED") return res.status(403).json({ status: "REJECTED", message: "This ticket was rejected. Invalid slip." });
     if (ticket.used) return res.status(409).json({ status: "ALREADY_USED", message: "This ticket QR has already been used.", ticket });
-    const updatedTicket = { ...ticket, used: true, status: "VERIFIED", verifiedAt: new Date().toISOString() };
+    const updatedTicket = { ...ticket, used: true, status: "VERIFIED", verifiedAt: new Date().toISOString(), verifiedBy: adm.email, verifiedByName: adm.name };
     if (db && docRef) await docRef.set(updatedTicket);
     else memoryTickets.set(code, updatedTicket);
     return res.json({ status: "VERIFIED", message: "Ticket verified and locked successfully.", ticket: updatedTicket });
@@ -477,6 +496,7 @@ app.post("/api/tickets/physical-bulk", requireAdmin, async (req, res) => {
   try {
     const count = Number(req.body?.count);
     if (!Number.isInteger(count) || count < 1 || count > 1000) return res.status(400).json({ error: "Count must be between 1 and 1000." });
+    const adm = getAdminDisplay(req);
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="c2sh-physical-qr-${count}.zip"`);
     const archive = archiver("zip", { zlib: { level: 9 } });
@@ -484,7 +504,7 @@ app.post("/api/tickets/physical-bulk", requireAdmin, async (req, res) => {
     archive.pipe(res);
     for (let i = 1; i <= count; i++) {
       const code = `PHYS-${uuidv4().slice(0, 8).toUpperCase()}`;
-      const record = { ticketNumber: code, type: "physical", used: false, createdAt: new Date().toISOString() };
+      const record = { ticketNumber: code, type: "physical", used: false, createdAt: new Date().toISOString(), createdBy: adm.email, createdByName: adm.name };
       if (db) await db.collection("physical_tickets").doc(code).set(record);
       else memoryPhysical.set(code, record);
       const pngBuffer = await QRCode.toBuffer(code, { width: 300, margin: 2 });
