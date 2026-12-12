@@ -35,37 +35,32 @@ let pendingList = [];
 let scannerLocked = false;
 let paymentMode = "online";
 let seasonalInterval = null;
-// --- MOVIE FLYER POPUP - EVERY LOAD ---
+// --- MOVIE FLYER POPUP - EVERY LOAD, FLYER ONLY ---
 function showFlyerPopup() {
   document.getElementById("flyer-popup")?.remove();
   document.getElementById("flyer-popup-style")?.remove();
   const style = document.createElement("style");
   style.id = "flyer-popup-style";
   style.textContent = `
-    #flyer-popup { animation: flyerFadeIn 0.35s ease forwards; }
-    #flyer-popup-box { animation: flyerZoomIn 0.55s cubic-bezier(0.22, 1.2, 0.36, 1) forwards; transform: scale(0.9); opacity: 0; }
+    #flyer-popup { animation: flyerFadeIn 0.3s ease forwards; }
+    #flyer-popup-box { animation: flyerZoomIn 0.5s cubic-bezier(0.22, 1.2, 0.36, 1) forwards; transform: scale(0.92); opacity: 0; }
     @keyframes flyerFadeIn { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes flyerZoomIn { from { transform: scale(0.9) translateY(16px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+    @keyframes flyerZoomIn { from { transform: scale(0.92) translateY(14px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
     @media (max-width: 768px) {
-      #flyer-popup { padding: 10px !important; align-items: center !important; }
-      #flyer-popup-box { max-width: 94vw !important; max-height: 88vh !important; }
-      #flyer-popup-img { max-height: 78vh !important; }
+      #flyer-popup { padding: 12px !important; }
+      #flyer-popup-box { max-width: 94vw !important; }
+      #flyer-popup-img { max-height: 84vh !important; }
     }
   `;
   document.head.appendChild(style);
   const popup = document.createElement("div");
   popup.id = "flyer-popup";
-  popup.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto;";
+  popup.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.55);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
   popup.innerHTML = `
-    <div id="flyer-popup-box" style="position:relative;max-width:480px;width:100%;max-height:90vh;border-radius:14px;overflow:hidden;background:#000;border:1px solid rgba(255,255,255,0.2);box-shadow:0 20px 60px rgba(0,0,0,0.6);display:flex;flex-direction:column;">
-      <div style="position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;">
-        <img id="flyer-popup-img" src="${flyerUrl}" alt="Movie Flyer" style="width:100%;max-height:82vh;object-fit:contain;display:block;" />
-        <button id="flyer-close-btn" type="button" title="Close" style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,0.7);color:#fff;border:1px solid rgba(255,255,255,0.4);width:28px;height:28px;border-radius:50%;font-size:16px;cursor:pointer;line-height:1;display:grid;place-items:center;backdrop-filter:blur(4px);">×</button>
-      </div>
-      <div style="padding:12px 14px;background:#0b1220;border-top:1px solid rgba(255,255,255,0.1);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
-        <span style="font-size:12px;color:#94a3b8;">C2SH Movie Night - Limited Seats</span>
-        <button id="flyer-book-btn" type="button" style="background:#22d3ee;color:#000;font-weight:800;border:none;padding:9px 18px;border-radius:999px;cursor:pointer;font-size:13px;">Book Ticket</button>
-      </div>
+    <div id="flyer-popup-box" style="position:relative;max-width:480px;width:100%;background:transparent;">
+      <img id="flyer-popup-img" src="${flyerUrl}" alt="C2SH Movie - Coming Soon" style="width:100%;max-height:84vh;object-fit:contain;display:block;border-radius:12px;box-shadow:0 25px 60px rgba(0,0,0,0.6);" />
+      <button id="flyer-close-btn" type="button" title="Close" style="position:absolute;top:-10px;right:-10px;background:#fff;color:#000;border:none;width:30px;height:30px;border-radius:50%;font-size:19px;cursor:pointer;line-height:1;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,0.5);font-weight:800;z-index:2;">×</button>
+      <button id="flyer-book-btn" type="button" style="display:block;margin:14px auto 0 auto;background:#fff;color:#000;font-weight:800;border:none;padding:11px 28px;border-radius:999px;cursor:pointer;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,0.4);">Book Ticket</button>
     </div>`;
   document.body.appendChild(popup);
   function closeFlyer() {
