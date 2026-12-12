@@ -49,7 +49,118 @@ function downloadTicketCard() { if (!generatedTicket || !qrImageData) return; co
 async function cleanupScanner() { if (scannerInstance) { try { await scannerInstance.clear(); } catch {} scannerInstance = null; } }
 function initScanner() { const readerEl = document.getElementById("qr-reader"); const resultEl = document.getElementById("scan-result"); if (!readerEl || !resultEl) return; if (scannerInstance) return; scannerLocked = false; scannerInstance = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: { width: 250, height: 250 } }, false); scannerInstance.render(async (decodedText) => { if (scannerLocked) return; const now = Date.now(); if (lastScanned.code === decodedText && now - lastScanned.time < 5000) return; lastScanned = { code: decodedText, time: now }; await verifyCode(decodedText); }, () => {}); }
 async function verifyCode(code) { const resultEl = document.getElementById("scan-result"); if (!code || !code.trim() || !resultEl) return; if (scannerLocked) return; resultEl.innerHTML = `<p class="font-mono-code" style="color:var(--cyan);font-size:13px;">Verifying ticket...</p>`; try { const res = await fetch(`${API_BASE}/api/tickets/scan`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify({ ticketCode: code.trim() }) }); const data = await res.json().catch(() => ({})); if (!res.ok && !data.status) { resultEl.innerHTML = `<div class="alert-err">${data.error || "Failed to verify."}</div>`; return; } const ok = data.status === "VERIFIED"; const t = data.ticket; if (ok) { scannerLocked = true; await cleanupScanner(); } else { scannerLocked = true; setTimeout(() => { scannerLocked = false; }, 5000); } resultEl.innerHTML = `<div style="padding:20px;border-radius:14px;border:1.5px solid ${ok ? "rgba(16,185,129,0.55)" : "rgba(244,63,94,0.55)"};background:${ok ? "rgba(16,185,129,0.1)" : "rgba(244,63,94,0.1)"};"> <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;"> <h3 class="font-display" style="margin:0;font-size:17px;color:${ok ? "var(--emerald)" : "var(--rose)"};">${ok ? "ENTRY ALLOWED • VERIFIED" : "ACCESS DENIED • " + (data.status || "INVALID")}</h3> <span class="font-mono-code" style="font-size:12px;padding:4px 10px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border-subtle);color:var(--text-secondary);">${t ? t.ticketNumber : "UNKNOWN"}</span> </div> <p style="margin:0 0 14px 0;font-size:14px;color:var(--text-primary);">${data.message || data.error || "Verification completed."}</p> ${t ? `<div class="details-grid"><div class="detail-item"><span>Student Name</span><strong>${t.studentName}</strong></div><div class="detail-item"><span>Student ID</span><strong>${t.studentId}</strong></div><div class="detail-item"><span>Faculty</span><strong>${t.faculty}</strong></div><div class="detail-item"><span>Ticket Type</span><strong style="text-transform:uppercase;">${t.type}</strong></div><div class="detail-item"><span>Student Mail</span><strong>${t.studentMail || "—"}</strong></div><div class="detail-item"><span>Phone No</span><strong>${t.phoneNo || "—"}</strong></div><div class="detail-item field-full"><span>Personal Mail</span><strong>${t.personalMail || "—"}</strong></div></div>` : ""} <button id="scan-next-btn" type="button" class="btn-primary" style="margin-top:16px;">Scan Next Ticket</button> </div>`; document.getElementById("scan-next-btn")?.addEventListener("click", async () => { resultEl.innerHTML = ""; lastScanned = { code: "", time: 0 }; scannerLocked = false; await cleanupScanner(); initScanner(); }); } catch { scannerLocked = false; resultEl.innerHTML = `<div class="alert-err">Unable to connect to server.</div>`; } }
-async function loadPending() { const listEl = document.getElementById("pending-list"); if (!listEl) return; listEl.innerHTML = `<p>Loading pending slips...</p>`; try { const res = await fetch(`${API_BASE}/api/admin/pending`, { headers: { "x-admin-token": adminToken } }); const data = await res.json().catch(() => []); pendingList = Array.isArray(data) ? data : []; if (!pendingList.length) { listEl.innerHTML = `<p>No pending slips. All clear!</p>`; return; } listEl.innerHTML = pendingList.map((t) => `<div style="border:1.5px solid var(--border-subtle);padding:16px;border-radius:14px;margin-bottom:14px;background:var(--bg-input);"> <p style="margin:0;overflow-wrap:anywhere;"><b>${t.studentName}</b> - ${t.studentId} - ${t.faculty}</p> <p style="font-size:13px;color:var(--text-secondary);margin:4px 0;overflow-wrap:anywhere;">Ticket: ${t.ticketNumber} | Phone: ${t.phoneNo} | Mail: ${t.studentMail} | Slip: ${t.slipFileName || ""}</p> ${t.slipMimeType === "application/pdf" ? `<a href="${t.slipUrl}" target="_blank" style="color:var(--cyan);">Open Slip PDF</a>` : `<img src="${t.slipUrl}" style="width:100%;max-width:420px;border-radius:10px;margin-top:8px;border:1px solid var(--border-subtle);" />`} <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"> <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;width:auto;padding:10px 16px;">Approve</button> <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:10px 16px;">Reject</button> </div> </div>`).join(""); listEl.querySelectorAll("[data-approve]").forEach((btn) => { btn.onclick = () => approveTicket(btn.getAttribute("data-approve")); }); listEl.querySelectorAll("[data-reject]").forEach((btn) => { btn.onclick = () => rejectTicket(btn.getAttribute("data-reject")); }); } catch { listEl.innerHTML = `<div class="alert-err">Failed to load pending slips.</div>`; } }
+async function loadPending() {
+  const listEl = document.getElementById("pending-list");
+  if (!listEl) return;
+  listEl.innerHTML = `<p>Loading pending slips...</p>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/pending`, { headers: { "x-admin-token": adminToken } });
+    const data = await res.json().catch(() => []);
+    pendingList = Array.isArray(data) ? data : [];
+    if (!pendingList.length) { listEl.innerHTML = `<p>No pending slips. All clear!</p>`; return; }
+    listEl.innerHTML = pendingList.map((t) => `
+      <div style="border:1.5px solid var(--border-subtle);padding:16px;border-radius:14px;margin-bottom:14px;background:var(--bg-input);display:flex;gap:16px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:220px;">
+          <p style="margin:0;overflow-wrap:anywhere;"><b>${t.studentName}</b> - ${t.studentId} - ${t.faculty}</p>
+          <p style="font-size:13px;color:var(--text-secondary);margin:6px 0;line-height:1.6;overflow-wrap:anywhere;">Ticket: <b style="color:var(--text-primary);">${t.ticketNumber}</b><br>Phone: ${t.phoneNo} | Mail: ${t.studentMail}<br>Personal: ${t.personalMail || "-"}<br>Slip: ${t.slipFileName || ""}</p>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <button data-view="${t.ticketNumber}" type="button" class="btn-primary" style="background:#0ea5e9;width:auto;padding:10px 16px;">View Slip & Details</button>
+            <button data-approve="${t.ticketNumber}" type="button" class="btn-primary" style="background:#16a34a;width:auto;padding:10px 16px;">Approve</button>
+            <button data-reject="${t.ticketNumber}" type="button" class="btn-primary" style="background:#dc2626;width:auto;padding:10px 16px;">Reject</button>
+          </div>
+        </div>
+        <div data-thumb="${t.ticketNumber}" style="width:130px;height:90px;border-radius:10px;overflow:hidden;border:1px solid var(--border-subtle);cursor:pointer;background:#000;flex-shrink:0;">
+          ${t.slipMimeType === "application/pdf" ? `<div style="width:100%;height:100%;display:grid;place-items:center;background:#1e293b;color:#fff;font-size:12px;font-weight:700;text-align:center;padding:8px;">PDF SLIP<br><span style="font-weight:400;color:#94a3b8;">Click to View</span></div>` : `<img src="${t.slipUrl}" style="width:100%;height:100%;object-fit:cover;" />`}
+        </div>
+      </div>`).join("");
+    listEl.querySelectorAll("[data-approve]").forEach((btn) => { btn.onclick = () => approveTicket(btn.getAttribute("data-approve")); });
+    listEl.querySelectorAll("[data-reject]").forEach((btn) => { btn.onclick = () => rejectTicket(btn.getAttribute("data-reject")); });
+    listEl.querySelectorAll("[data-view]").forEach((btn) => { btn.onclick = () => openSlipModal(btn.getAttribute("data-view")); });
+    listEl.querySelectorAll("[data-thumb]").forEach((el) => { el.onclick = () => openSlipModal(el.getAttribute("data-thumb")); });
+  } catch { listEl.innerHTML = `<div class="alert-err">Failed to load pending slips.</div>`; }
+}
+function openSlipModal(ticketNumber) {
+  const t = pendingList.find(x => x.ticketNumber === ticketNumber);
+  if (!t) return;
+  document.getElementById("slip-modal")?.remove();
+  document.getElementById("slip-modal-style")?.remove();
+  const style = document.createElement("style");
+  style.id = "slip-modal-style";
+  style.textContent = `
+    #slip-modal-box { display:flex; flex-direction:row; }
+    #slip-modal-left { flex:1.4; }
+    #slip-modal-right { flex:1; }
+    @media (max-width: 768px) {
+      #slip-modal { padding:8px !important; align-items:flex-start !important; overflow-y:auto !important; }
+      #slip-modal-box { flex-direction:column !important; max-height:none !important; width:100% !important; }
+      #slip-modal-left { min-height:320px !important; max-height:45vh !important; }
+      #slip-modal-left iframe { height:45vh !important; }
+      #slip-modal-left img { max-height:45vh !important; }
+      #slip-modal-right { max-height:none !important; }
+      #slip-modal-actions { position:sticky; bottom:0; background:var(--bg-input); padding-top:12px; }
+    }
+  `;
+  document.head.appendChild(style);
+  const modal = document.createElement("div");
+  modal.id = "slip-modal";
+  modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.88);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
+  const isPdf = t.slipMimeType === "application/pdf";
+  modal.innerHTML = `
+    <div id="slip-modal-box" style="background:#0b1220;border:1px solid rgba(34,211,238,0.3);border-radius:16px;width:100%;max-width:1000px;max-height:92vh;display:flex;overflow:hidden;">
+      <div id="slip-modal-left" style="min-width:300px;background:#000;display:flex;align-items:center;justify-content:center;overflow:auto;max-height:70vh;position:relative;">
+        ${isPdf ? `<iframe src="${t.slipUrl}" style="width:100%;height:65vh;border:none;background:#fff;"></iframe>` : `<img id="slip-zoom-img" src="${t.slipUrl}" style="max-width:100%;max-height:70vh;object-fit:contain;cursor:zoom-in;transition:transform 0.2s;" />`}
+        <span style="position:absolute;top:10px;left:10px;background:rgba(0,0,0,0.7);color:#fff;font-size:11px;padding:5px 10px;border-radius:999px;">${isPdf ? "PDF Slip - Scroll to view" : "Tap Image to Zoom"}</span>
+      </div>
+      <div id="slip-modal-right" style="min-width:260px;padding:18px;overflow-y:auto;background:var(--bg-input);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;">
+          <h3 style="margin:0;font-size:16px;">Student Details</h3>
+          <button id="close-slip-modal" type="button" style="background:#dc2626;color:#fff;border:none;width:34px;height:34px;border-radius:50%;font-size:18px;cursor:pointer;line-height:1;flex-shrink:0;">×</button>
+        </div>
+        <p style="margin:0 0 10px 0;font-size:13px;color:var(--text-secondary);">Verify Slip - <b style="color:var(--text-primary);">${t.studentName}</b> (${t.studentId})</p>
+        <div style="font-size:14px;line-height:2;overflow-wrap:anywhere;">
+          <div><span style="color:var(--text-secondary);">Name:</span> <b>${t.studentName}</b></div>
+          <div><span style="color:var(--text-secondary);">Student ID:</span> <b>${t.studentId}</b></div>
+          <div><span style="color:var(--text-secondary);">Faculty:</span> <b>${t.faculty}</b></div>
+          <div><span style="color:var(--text-secondary);">Ticket:</span> <b>${t.ticketNumber}</b></div>
+          <div><span style="color:var(--text-secondary);">Phone:</span> <b>${t.phoneNo}</b></div>
+          <div><span style="color:var(--text-secondary);">Student Mail:</span> <b>${t.studentMail}</b></div>
+          <div><span style="color:var(--text-secondary);">Personal Mail:</span> <b>${t.personalMail || "-"}</b></div>
+          <div><span style="color:var(--text-secondary);">Slip File:</span> <b>${t.slipFileName || "-"}</b></div>
+          <div><span style="color:var(--text-secondary);">Submitted:</span> <b>${t.createdAt ? new Date(t.createdAt).toLocaleString("en-GB") : "-"}</b></div>
+        </div>
+        <div id="slip-modal-actions" style="margin-top:18px;">
+          <button id="download-slip-btn" type="button" style="width:100%;background:#0ea5e9;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:8px;">Download Slip</button>
+          <div style="display:flex;gap:8px;">
+            <button id="modal-approve-btn" type="button" style="flex:1;background:#16a34a;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer;">Approve</button>
+            <button id="modal-reject-btn" type="button" style="flex:1;background:#dc2626;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer;">Reject</button>
+          </div>
+          <p style="font-size:12px;color:var(--text-secondary);margin:12px 0 0 0;text-align:center;line-height:1.6;">Image එක Tap කරොත් Zoom වෙනවා<br>PDF එක Scroll කරලා බලන්න පුළුවන්</p>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  function closeModal() { modal.remove(); document.getElementById("slip-modal-style")?.remove(); }
+  document.getElementById("close-slip-modal").onclick = closeModal;
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+  const zoomImg = document.getElementById("slip-zoom-img");
+  if (zoomImg) {
+    let zoomed = false;
+    zoomImg.onclick = () => { zoomed = !zoomed; zoomImg.style.transform = zoomed ? "scale(1.8)" : "scale(1)"; zoomImg.style.cursor = zoomed ? "zoom-out" : "zoom-in"; };
+  }
+  document.getElementById("download-slip-btn").onclick = () => {
+    try {
+      const a = document.createElement("a");
+      a.href = t.slipUrl;
+      const ext = isPdf ? "pdf" : (t.slipMimeType === "image/png" ? "png" : "jpg");
+      a.download = `Slip-${t.studentId}-${t.ticketNumber}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch { window.open(t.slipUrl, "_blank"); }
+  };
+  document.getElementById("modal-approve-btn").onclick = async () => { closeModal(); await approveTicket(t.ticketNumber); };
+  document.getElementById("modal-reject-btn").onclick = async () => { closeModal(); await rejectTicket(t.ticketNumber); };
+}
 async function approveTicket(ticketNumber) { const res = await fetch(`${API_BASE}/api/admin/approve`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify({ ticketNumber }) }); if (res.ok) { document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Approved ${ticketNumber}</div>`; loadPending(); loadAdminStats(); } else document.getElementById("msg-box").innerHTML = `<div class="alert-err">Approve failed.</div>`; }
 async function rejectTicket(ticketNumber) { const reason = prompt("Reject reason?", "Invalid slip") || "Invalid slip"; const res = await fetch(`${API_BASE}/api/admin/reject`, { method: "POST", headers: { "Content-Type": "application/json", "x-admin-token": adminToken }, body: JSON.stringify({ ticketNumber, reason }) }); if (res.ok) { document.getElementById("msg-box").innerHTML = `<div class="alert-ok">Rejected ${ticketNumber}</div>`; loadPending(); loadAdminStats(); } else document.getElementById("msg-box").innerHTML = `<div class="alert-err">Reject failed.</div>`; }
 async function loadAdminStats() { const statsEl = document.getElementById("admin-stats-box"); if (!statsEl) return; try { const res = await fetch(`${API_BASE}/api/admin/stats`, { headers: { "x-admin-token": adminToken } }); const data = await res.json().catch(() => ({})); if (!res.ok) { statsEl.innerHTML = `<span style="color:var(--text-secondary);">Stats load failed</span>`; return; } statsEl.innerHTML = `<span>Total: <b>${data.tickets || 0}</b></span><span>Pending: <b>${data.pending || 0}</b></span><span>Approved: <b>${data.approved || 0}</b></span><span>Verified: <b>${data.verified || 0}</b></span><span>Physical: <b>${data.physical || 0}</b></span><span>Physical IDs: <b>${data.physicalIds || 0}</b></span>`; } catch { statsEl.innerHTML = `<span>Stats unavailable</span>`; } }
@@ -176,7 +287,7 @@ async function render() {
             if (search && !`${t.studentName||""} ${t.studentId||""} ${t.ticketNumber||""}`.toLowerCase().includes(search)) return false;
             return true;
           });
-          if (!data.length) { alert("No data to export!"); btn.textContent = "📥 Export CSV / Excel"; btn.disabled = false; return; }
+          if (!data.length) { alert("No data to export!"); btn.textContent = "Export CSV / Excel"; btn.disabled = false; return; }
           const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
           const headers = ["Ticket Number","Type","Status","Student Name","Student ID","Faculty","Student Mail","Phone No","Personal Mail","Physical ID","Created At","Sold / Created By","Approved By","Verified By"];
           const rows = data.map(t => [ t.ticketNumber || "", (t.type === "physical" || t.type === "physical-bulk") ? "PHYSICAL" : "ONLINE", t.status || "ISSUED", t.studentName || "Physical Bulk QR", t.studentId || "", t.faculty || "", t.studentMail || "", t.phoneNo || "", t.personalMail || "", t.physicalId || "", t.createdAt ? new Date(t.createdAt).toLocaleString("en-GB") : "", t.createdByName || t.createdBy || "Student (Online)", t.approvedByName || t.approvedBy || "", t.verifiedByName || t.verifiedBy || "" ]);
@@ -186,8 +297,8 @@ async function render() {
           const a = document.createElement("a");
           const today = new Date().toISOString().slice(0,10);
           a.href = url; a.download = `C2SH-Sales-History-${today}.csv`; a.click(); URL.revokeObjectURL(url);
-          btn.textContent = "📥 Export CSV / Excel"; btn.disabled = false;
-        } catch { alert("Export failed!"); const b = document.getElementById("export-history-btn"); if(b){ b.textContent = "📥 Export CSV / Excel"; b.disabled = false; } }
+          btn.textContent = "Export CSV / Excel"; btn.disabled = false;
+        } catch { alert("Export failed!"); const b = document.getElementById("export-history-btn"); if(b){ b.textContent = "Export CSV / Excel"; b.disabled = false; } }
       };
       loadHistory();
     } else if (adminTab === "create-admin") {
